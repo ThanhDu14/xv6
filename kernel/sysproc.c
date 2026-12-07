@@ -5,6 +5,7 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sysinfo.h"
 
 uint64
 sys_exit(void)
@@ -56,8 +57,6 @@ sys_sleep(void)
 
 
   argint(0, &n);
-  if(n < 0)
-    n = 0;
   acquire(&tickslock);
   ticks0 = ticks;
   while(ticks - ticks0 < n){
@@ -73,34 +72,79 @@ sys_sleep(void)
 
 
 #ifdef LAB_PGTBL
-int
-sys_pgpte(void)
-{
-  uint64 va;
-  struct proc *p;  
+#define PGACCESS_MAX_PAGES 64
 
-  p = myproc();
+uint64
+sys_pgaccess(void)
+{
+  uint64 va, mask_va;
+  int npages;
+  struct proc *p = myproc();
+  pte_t *ptes[PGACCESS_MAX_PAGES];
+
   argaddr(0, &va);
-  pte_t *pte = pgpte(p->pagetable, va);
-  if(pte != 0) {
-      return (uint64) *pte;
+  argint(1, &npages);
+  argaddr(2, &mask_va);
+
+  if(npages < 0 || npages > PGACCESS_MAX_PAGES)
+    return -1;
+
+  uint64 base = PGROUNDDOWN(va);
+  uint64 sz_aligned = PGROUNDUP(p->sz);
+  int in_usermem = (npages == 0)
+    ? (va <= sz_aligned)
+    : (base < sz_aligned && (uint64)npages <= (sz_aligned - base) / PGSIZE);
+  int in_usyscall = (base == USYSCALL && npages <= 1);
+  if(!in_usermem && !in_usyscall)
+    return -1;
+
+  uint64 abits = 0;
+  for(int i = 0; i < npages; i++){
+    pte_t *pte = walk(p->pagetable, base + (uint64)i * PGSIZE, 0);
+    if(pte != 0 && (*pte & PTE_V) != 0 && (*pte & PTE_U) != 0 && (*pte & PTE_A) != 0){
+      ptes[i] = pte;
+      abits |= (1UL << i);
+    }
   }
+
+  if(npages <= 32){
+    uint abits32 = (uint)abits;
+    if(copyout(p->pagetable, mask_va, (char *)&abits32, sizeof(abits32)) < 0)
+      return -1;
+  } else {
+    if(copyout(p->pagetable, mask_va, (char *)&abits, sizeof(abits)) < 0)
+      return -1;
+  }
+
+  if(abits != 0){
+    for(int i = 0; i < npages; i++){
+      if(abits & (1UL << i))
+        *ptes[i] &= ~PTE_A;
+    }
+    sfence_vma();
+  }
+
   return 0;
 }
 #endif
 
-#ifdef LAB_PGTBL
-int
-sys_kpgtbl(void)
+uint64
+sys_sysinfo(void)
 {
-  struct proc *p;  
+  struct proc *p = myproc();
+  struct sysinfo info;
+  uint64 addr;
 
-  p = myproc();
-  vmprint(p->pagetable);
+  argaddr(0, &addr);
+  memset(&info, 0, sizeof(info));
+  info.freemem = kfreemem();
+  info.nproc = nproc();
+
+  if(copyout(p->pagetable, addr, (char *)&info, sizeof(info)) < 0)
+    return -1;
+
   return 0;
 }
-#endif
-
 
 uint64
 sys_kill(void)

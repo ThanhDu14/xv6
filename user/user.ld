@@ -1,9 +1,10 @@
 OUTPUT_ARCH( "riscv" )
+ENTRY( _main )
 
 SECTIONS
 {
  . = 0x0;
- 
+
   .text : {
     *(.text .text.*)
   }
@@ -13,14 +14,9 @@ SECTIONS
     *(.srodata .srodata.*) /* do not need to distinguish this from .rodata */
     . = ALIGN(16);
     *(.rodata .rodata.*)
+    . = ALIGN(0x1000);
   }
 
-  .eh_frame : {
-       *(.eh_frame)
-       *(.eh_frame.*)
-   }
-
-  . = ALIGN(0x1000);
   .data : {
     . = ALIGN(16);
     *(.sdata .sdata.*) /* do not need to distinguish this from .data */
@@ -36,4 +32,9 @@ SECTIONS
   }
 
   PROVIDE(end = .);
+
+  /* Discard compiler-generated unwind tables so .data remains page-aligned. */
+  /DISCARD/ : {
+    *(.eh_frame .eh_frame.* .eh_frame_hdr)
+  }
 }
