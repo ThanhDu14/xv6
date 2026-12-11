@@ -7,6 +7,8 @@
 #include "proc.h"
 #include "sysinfo.h"
 
+#define offsetof(type, member) __builtin_offsetof(type, member)
+
 uint64
 sys_exit(void)
 {
@@ -128,21 +130,49 @@ sys_pgaccess(void)
 }
 #endif
 
+// Lab 0: remember the mask of syscall numbers whose return
+// values should be printed for the calling process.
+uint64
+sys_trace(void)
+{
+  int mask;
+
+  argint(0, &mask);
+  myproc()->tracemask = mask;
+  return 0;
+}
+
+// sysinfo(struct sysinfo *info)
+// Lab 1: the open files of the whole system and the processes that
+// are not UNUSED. Lab 2: plus the amount of free physical memory.
+// struct sysinfo is ~40KB, more than the 4KB kernel stack, so every
+// entry is copied out to its own place in the user's struct.
+// Return 0, or -1 on a bad pointer.
 uint64
 sys_sysinfo(void)
 {
-  struct proc *p = myproc();
-  struct sysinfo info;
   uint64 addr;
+  int nfile, nproc;
+  uint64 freemem;
+  struct proc *p = myproc();
 
   argaddr(0, &addr);
-  memset(&info, 0, sizeof(info));
-  info.freemem = kfreemem();
-  info.nproc = nproc();
 
-  if(copyout(p->pagetable, addr, (char *)&info, sizeof(info)) < 0)
+  nfile = filesysinfo(addr + offsetof(struct sysinfo, files));
+  if(nfile < 0)
     return -1;
+  nproc = procsysinfo(addr + offsetof(struct sysinfo, procs));
+  if(nproc < 0)
+    return -1;
+  freemem = kfreemem();
 
+  if(copyout(p->pagetable, addr + offsetof(struct sysinfo, nfile),
+             (char *)&nfile, sizeof(nfile)) < 0 ||
+     copyout(p->pagetable, addr + offsetof(struct sysinfo, nproc),
+             (char *)&nproc, sizeof(nproc)) < 0 ||
+     copyout(p->pagetable, addr + offsetof(struct sysinfo, freemem),
+             (char *)&freemem, sizeof(freemem)) < 0)
+    return -1;
   return 0;
 }
 

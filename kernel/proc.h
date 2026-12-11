@@ -107,4 +107,6 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  int tracemask;               // Lab 0: bitmask of syscalls to trace
+  int nsched;                  // Lab 1: times picked by scheduler (p->lock)
 };

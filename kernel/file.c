@@ -12,6 +12,7 @@
 #include "file.h"
 #include "stat.h"
 #include "proc.h"
+#include "sysinfo.h"
 
 struct devsw devsw[NDEV];
 struct {
@@ -180,3 +181,65 @@ filewrite(struct file *f, uint64 addr, int n)
   return ret;
 }
 
+// Index of f in ftable.file[].
+int
+fileindex(struct file *f)
+{
+  return f - ftable.file;
+}
+
+// For sysinfo(): copy one struct fileinfo for every open entry
+// (ref > 0) of ftable to user address dst (an array of
+// struct fileinfo). Return the number of entries, or -1.
+int
+filesysinfo(uint64 dst)
+{
+  struct proc *p = myproc();
+  struct fileinfo fi;
+  struct file *f;
+  int n = 0;
+
+  for(f = ftable.file; f < ftable.file + NFILE; f++){
+    // snapshot the entry under ftable.lock.
+    acquire(&ftable.lock);
+    if(f->ref == 0){
+      release(&ftable.lock);
+      continue;
+    }
+    memset(&fi, 0, sizeof(fi));
+    fi.idx = f - ftable.file;
+    fi.type = f->type;
+    fi.readable = f->readable;
+    fi.writable = f->writable;
+    fi.ref = f->ref;
+    fi.inum = -1;
+    fi.itype = -1;
+    fi.major = -1;
+    // f->ip stays valid while ref > 0. inum never changes;
+    // type is read without the inode sleep-lock (cannot sleep
+    // while holding a spinlock), which is fine for an open inode.
+    if((f->type == FD_INODE || f->type == FD_DEVICE) && f->ip){
+      fi.inum = f->ip->inum;
+      fi.itype = f->ip->type;
+    }
+    if(f->type == FD_DEVICE)
+      fi.major = f->major;
+    if(f->type == FD_INODE)
+      fi.off = f->off;
+    release(&ftable.lock);
+
+    // Find the processes that use f only after releasing
+    // ftable.lock: fork() calls filedup() (ftable.lock) while it
+    // holds np->lock, so taking p->lock inside ftable.lock could
+    // deadlock (lock order p->lock -> ftable.lock elsewhere).
+    // procfilerefs() only compares pointers, so it is harmless if
+    // the entry changes in between; ref and the pid list then come
+    // from two moments that are very close together.
+    fi.npid = procfilerefs(f, fi.pids, &fi.nfd);
+
+    if(copyout(p->pagetable, dst + n * sizeof(fi), (char *)&fi, sizeof(fi)) < 0)
+      return -1;
+    n++;
+  }
+  return n;
+}

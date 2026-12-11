@@ -23,6 +23,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int trace(int);
 int sysinfo(struct sysinfo*);
 int exec_vmprint(const char*, char**);
 #ifdef LAB_NET
