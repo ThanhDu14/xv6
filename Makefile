@@ -191,6 +191,10 @@ UPROGS=\
 	$U/_zombie\
 	$U/_trace\
 	$U/_sysinfo\
+	$U/_opentest\
+	$U/_fdmap\
+	$U/_forkdemo\
+	$U/_schedemo\
 	$U/_sysinfotest\
 	$U/_vmprint\
 

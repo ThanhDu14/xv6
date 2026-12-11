@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grep hello README từ A đến Z</title>
+<meta name="claude:search" content="Trang học xv6 dò theo luồng end-to-end của lệnh grep hello README trong kernel xv6 RISC-V. Người xem chọn từng chặng A đến F như các tuyến metro, bấm vào từng ga là một hàm kernel với file:dòng, xem code thật, giải thích và trạng thái thay đổi. Có bộ lọc theo ba góc nhìn tiến trình, file và page table, một chặng về pgaccess, và bộ câu hỏi vấn đáp có đáp án cho ba lab trace, sysinfo và page table, lọc theo lab và kiểu câu hỏi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE study guide, precise like a datasheet, Vietnamese
+   IDEA a metro line through the kernel: each stage is a line, each station a function with file:line
+   PICTURE the tracer itself: stage tabs, station line, real code beside what it changes
+   COLOUR white / cobalt strip; one colour per stage; pale cobalt zones; night navy
+   TYPE Space Grotesk display, Inter text, JetBrains Mono code
+   LAYOUT strip, title, lens filter, stage tabs, station line, code | notes; summary table; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf7);--mute:light-dark(#4a5068,#a3aac4);--zone:light-dark(#eef2ff,#141a2e);--rule:light-dark(#d5dcf3,#26304d);--cob:light-dark(#1240e0,#6d8dff);--code:light-dark(#f6f8ff,#0f1424);--hl:light-dark(#fff3c4,#3a3212);--rc:#1240e0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-weight:700;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);font-weight:600;margin-bottom:14px}
+h3{font-size:22px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px;font-variant-ligatures:none}
+code{background:var(--zone);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:0;overflow-x:auto;background:var(--code);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;line-height:1.55}
+pre .k{background:var(--hl);border-radius:3px;display:inline-block;min-width:100%}
+.strip{background:#1240e0;color:#fff;padding:10px max(5vw,16px);font:600 14px "Space Grotesk",sans-serif;display:flex;gap:18px;flex-wrap:wrap}
+.strip span{opacity:.85;font-weight:500}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+.lead{font-size:18px;color:var(--mute);margin-top:12px;max-width:70ch}
+.lens{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 0;align-items:center}
+.lens span{font-size:14px;color:var(--mute);margin-right:4px}
+.lens button,.btn{font:600 14px Inter,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.lens button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:18px 0 0;padding-bottom:4px}
+.tabs button{flex:none;font:600 15px "Space Grotesk",sans-serif;min-height:48px;padding:8px 14px;border-radius:10px;border:2px solid var(--c);background:var(--bg);color:var(--ink);cursor:pointer;display:flex;gap:8px;align-items:center;text-align:left}
+.tabs button i{font-style:normal;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font-size:13px}
+.tabs button[aria-selected=true]{background:var(--c);color:#fff}
+.tabs button[aria-selected=true] i{background:#fff;color:var(--c)}
+.sub{font-size:15px;color:var(--mute);margin:12px 0 0}
+.line{position:relative;display:flex;overflow-x:auto;padding:26px 4px 8px;margin-top:4px;scroll-snap-type:x proximity}
+.line::before{content:"";position:absolute;left:0;right:0;top:37px;height:6px;background:var(--rc);border-radius:3px}
+.st{flex:1 0 104px;position:relative;background:none;border:0;color:var(--ink);cursor:pointer;padding:0 4px;text-align:center;font:500 13px/1.3 Inter,sans-serif;scroll-snap-align:center;min-height:44px;transition:opacity .15s}
+.st b{display:block;margin:0 auto 8px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:5px solid var(--rc);position:relative;z-index:1;transition:transform .15s}
+.st[aria-current=step] b{background:var(--rc);transform:scale(1.35)}
+.st[aria-current=step]{font-weight:700}
+.st.dim{opacity:.3}
+.st small{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
+.tg{display:inline-flex;gap:3px;margin-top:4px}
+.tg u{text-decoration:none;font:600 10.5px/1 "JetBrains Mono",monospace;padding:2px 4px;border-radius:3px;background:var(--zone);color:var(--mute)}
+.detail{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;margin-top:18px;align-items:start}
+.where{font:600 13px "JetBrains Mono",monospace;color:var(--rc);margin-bottom:8px;overflow-wrap:anywhere}
+.notes ul{padding-left:20px;margin:8px 0}
+.notes li{margin:5px 0}
+.state{border-left:4px solid var(--rc);background:var(--zone);padding:10px 14px;border-radius:0 8px 8px 0;font-size:14.5px;margin-top:12px;overflow-x:auto}
+.state pre{background:transparent;border:0;padding:6px 0 0;font-size:12.5px}
+.nav2{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.btn{border-radius:10px;font-size:15px}
+.btn:hover,.lens button:hover{border-color:var(--cob)}
+button:focus-visible{outline:2px solid var(--cob);outline-offset:2px}
+.count{color:var(--mute);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:600 14px "Space Grotesk",sans-serif;border-bottom:2px solid var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+.jump{margin:16px 0 0}.jump a{color:var(--cob);font-weight:600}
+.qlist{margin-top:18px;display:grid;gap:10px}
+.qc{background:var(--bg);border:1px solid var(--rule);border-radius:10px}
+.qc[open]{border-color:var(--cob)}
+.qc summary{cursor:pointer;list-style:none;display:flex;gap:12px;padding:14px 16px;min-height:44px}
+.qc summary::-webkit-details-marker{display:none}
+.qc summary:focus-visible{outline:2px solid var(--cob);outline-offset:2px;border-radius:10px}
+.qn{flex:none;font:700 15px "Space Grotesk",sans-serif;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--zone);color:var(--cob)}
+.qt{display:block}
+.qtag{font-size:12.5px;color:var(--mute);margin-right:8px}
+.qok{font-size:12.5px;color:#0f8a5f;font-weight:600}
+.qq{display:block;font-weight:600;margin-top:2px}
+.qa{padding:0 16px 16px 58px;font-size:15px}
+.qa ol,.qa ul{padding-left:20px;margin:6px 0}.qa li{margin:4px 0}
+.qa pre{margin:10px 0;font-size:12.5px}
+.qa table{font-size:14px;margin:8px 0}.qa th,.qa td{padding:6px 8px}
+.qk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;color:var(--mute);min-height:44px;cursor:pointer}
+.qk input{width:20px;height:20px}
+@media(max-width:600px){.qa{padding-left:16px}}
+@media(max-width:820px){.detail,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.st,.st b{transition:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<div class="strip">xv6 RISC-V · nhánh lab2-full <span>số dòng và giá trị đo thật trong make qemu CPUS=1</span></div>
+
+<section class="band">
+<div class="wrap">
+<h1>$ grep hello README, từ phím Enter đến dấu $ tiếp theo</h1>
+<p class="lead">Sáu chặng của lệnh grep, thêm chặng G cho pgaccess của Lab 2; mỗi chặng là một tuyến; mỗi ga là một hàm với file:dòng. Bấm ga để xem code thật, nó làm gì và cái gì thay đổi. Lọc theo góc nhìn để chỉ sáng các ga chạm tới tiến trình, file hay page table.</p>
+<p class="jump"><a href="#vandap">Xuống phần câu hỏi vấn đáp Lab 0, 1, 2 →</a></p>
+<div class="lens" role="group" aria-label="Góc nhìn"><span>Góc nhìn:</span>
+<button data-lens="" aria-pressed="true">Tất cả</button>
+<button data-lens="p" aria-pressed="false">Tiến trình</button>
+<button data-lens="f" aria-pressed="false">File</button>
+<button data-lens="t" aria-pressed="false">Page table</button>
+</div>
+<div class="tabs" id="tabs" role="tablist" aria-label="Chặng"></div>
+<p class="sub" id="sub"></p>
+<div class="line" id="line" aria-label="Các ga"></div>
+<div class="detail">
+<div><div class="where" id="where"></div><pre id="code"></pre></div>
+<div class="notes"><h3 id="ttl"></h3><div id="body"></div>
+<div class="nav2"><button class="btn" id="prev">← Ga trước</button><button class="btn" id="next">Ga sau →</button><span class="count" id="cnt"></span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band zone">
+<div class="wrap two">
+<div>
+<h2>Kết quả chạy thật</h2>
+<pre>$ trace 2147483647 grep hello README
+syscall trace -> 0
+syscall exec -> 3        <span>← argc</span>
+syscall open -> 3        <span>← fd</span>
+syscall read -> 1023
+syscall read -> 961
+syscall read -> 321      <span>1023+961+321 = 2305 = size README</span>
+syscall read -> 0        <span>← EOF</span>
+syscall close -> 0</pre>
+<p style="margin-top:12px">Không có <code>fork</code> (do sh gọi, mask của sh = 0) và không có <code>exit</code> (không bao giờ return nên trace không in).</p>
+</div>
+<div>
+<h2>Page table của grep sau exec</h2>
+<pre>va 0x0000  pte ...081b  V R X U   text
+va 0x1000  pte ...d817  V R W U   data: buf ở 0x1010
+va 0x2000  pte ...e407  V R W     guard (không U)
+va 0x3000  pte ...1017  V R W U   stack
+L2[255]→L1[511]→L0[509]  V R U    USYSCALL
+                L0[510]  V R W    TRAPFRAME
+                L0[511]  V R X    TRAMPOLINE pa 0x80007000</pre>
+<p style="margin-top:12px">In bằng <code>vmprint grep hello README</code>. Địa chỉ vật lý đổi giữa các lần chạy; va và cờ thì không.</p>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Ba góc nhìn trên cùng một luồng</h2>
+<table class="stack">
+<thead><tr><th>Góc nhìn</th><th>Các hàm chính, theo thứ tự chạy</th><th>Câu hỏi vấn đáp hay gặp</th></tr></thead>
+<tbody>
+<tr><td>Tiến trình</td><td><code>fork → allocproc → scheduler/swtch → forkret → exec → exit → wait → freeproc</code></td><td>Vì sao fork trả về 2 giá trị? Con chạy lần đầu từ đâu? Ai dọn ZOMBIE?</td></tr>
+<tr><td>File</td><td><code>namei/namex → dirlookup → iget → filealloc → fdalloc → fileread → readi → bmap → bread → fileclose → iput</code></td><td>Vì sao fd = 3? fd, struct file, inode khác nhau thế nào? off nằm ở đâu?</td></tr>
+<tr><td>Page table</td><td><code>proc_pagetable → mappages/walk → uvmcopy → uvmalloc + loadseg + uvmclear → copyin/copyout → userret đổi satp → proc_freepagetable</code></td><td>Vì sao kernel không đọc thẳng con trỏ user? Trampoline map ở đâu, vì sao? Guard page là gì?</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band zone" id="vandap">
+<div class="wrap">
+<h2>Câu hỏi vấn đáp: Lab 0 trace, Lab 1 sysinfo, Lab 2 page table</h2>
+<p>Tự trả lời thành tiếng trước, rồi mới mở đáp án. Đáp án dẫn tới đúng file:dòng trong nhánh lab2-full và các con số đo thật. Đánh dấu “Đã thuộc” được lưu trong trình duyệt này.</p>
+<div class="lens" role="group" aria-label="Lọc theo lab"><span>Lab:</span>
+<button data-ql="" aria-pressed="true">Tất cả</button>
+<button data-ql="0" aria-pressed="false">Lab 0 trace</button>
+<button data-ql="1" aria-pressed="false">Lab 1 sysinfo</button>
+<button data-ql="2" aria-pressed="false">Lab 2 page table</button>
+<button data-ql="x" aria-pressed="false">Lý thuyết xv6</button>
+</div>
+<div class="lens" role="group" aria-label="Lọc theo kiểu"><span>Kiểu:</span>
+<button data-qk="" aria-pressed="true">Tất cả</button>
+<button data-qk="code" aria-pressed="false">Code</button>
+<button data-qk="follow" aria-pressed="false">Follow code</button>
+<button data-qk="ly" aria-pressed="false">Lý thuyết</button>
+<button data-qk="todo" aria-pressed="false">Chưa thuộc</button>
+</div>
+<div class="nav2"><button class="btn" id="qshuf">Trộn thứ tự</button><button class="btn" id="qopen">Mở hết đáp án</button><span class="count" id="qcnt"></span></div>
+<div id="qlist" class="qlist"></div>
+</div>
+</section>
+<script>
+{
+const R=String.raw;
+const Q=[
+// ---------------- LAB 0
+{l:'0',k:'code',q:`Để thêm syscall <code>trace</code>, bạn sửa những file nào? Mỗi file đóng vai trò gì trên đường từ user vào kernel?`,a:`<ol><li><code>user/usys.pl</code>: <code>entry("trace")</code> sinh stub trong <code>usys.S</code>: <code>li a7, SYS_trace; ecall; ret</code>.</li><li><code>user/user.h</code>: khai báo <code>int trace(int)</code> để chương trình C gọi được.</li><li><code>kernel/syscall.h</code>: <code>#define SYS_trace 22</code>, số mà stub nạp vào a7.</li><li><code>kernel/syscall.c</code>: <code>extern uint64 sys_trace(void)</code>, thêm <code>[SYS_trace] sys_trace</code> vào bảng <code>syscalls[]</code> và tên vào <code>syscallnames[]</code>; sửa <code>syscall()</code> để in.</li><li><code>kernel/proc.h</code>: trường <code>int tracemask</code> trong struct proc.</li><li><code>kernel/sysproc.c</code>: <code>sys_trace</code> đọc đối số, ghi vào <code>myproc()->tracemask</code>.</li><li><code>kernel/proc.c</code>: <code>fork</code> chép mask sang con, <code>freeproc</code> reset về 0.</li><li><code>user/trace.c</code> + dòng <code>$U/_trace</code> trong UPROGS của Makefile.</li></ol>`},
+{l:'0',k:'follow',q:`Đi theo code: <code>trace 32 grep hello README</code> in ra những dòng nào, vì sao?`,a:`<p>32 = 1&lt;&lt;5, mà <code>SYS_read = 5</code>, nên chỉ bật bit read.</p><ol><li><code>user/trace.c</code>: <code>trace(atoi("32"))</code> → <code>sys_trace</code> ghi tracemask = 32.</li><li><code>exec("grep", ...)</code>: exec thay bộ nhớ nhưng giữ struct proc, nên mask vẫn còn.</li><li>Mỗi lần grep gọi read, <code>syscall()</code> (syscall.c:189-191) gán a0 rồi kiểm tra <code>(p->tracemask >> 5) & 1</code> và in.</li></ol><pre>syscall read -> 1023
+syscall read -> 961
+syscall read -> 321
+syscall read -> 0</pre><p>1023 + 961 + 321 = 2305 = kích thước README; 0 là EOF.</p>`},
+{l:'0',k:'code',q:`<code>sys_trace</code> lấy số 32 từ đâu? Mô tả đường đi của giá trị đó từ biến C ở user tới <code>p->tracemask</code>.`,a:`<ol><li>Trình biên dịch đặt đối số thứ nhất vào thanh ghi <code>a0</code> rồi gọi stub <code>trace</code>.</li><li><code>ecall</code> → <code>uservec</code> (trampoline.S): cất a0 vào <code>sscratch</code>, rồi ghi vào <code>trapframe->a0</code> (offset 112).</li><li><code>sys_trace</code> gọi <code>argint(0, &amp;mask)</code> → <code>argraw(0)</code> trả về <code>p->trapframe->a0</code>.</li><li><code>myproc()->tracemask = mask</code>.</li></ol><p>Đối số syscall không đi qua stack mà qua thanh ghi đã được cất trong trapframe.</p>`,c:R`uint64
+sys_trace(void)
+{
+  int mask;
+  argint(0, &mask);
+  myproc()->tracemask = mask;
+  return 0;
+}`},
+{l:'0',k:'code',q:`Vì sao dòng <code>printf</code> của trace nằm <i>sau</i> <code>p->trapframe->a0 = syscalls[num]()</code>? Có những hệ quả gì?`,a:`<ul><li>Cần giá trị trả về để in <code>-> a0</code>.</li><li><code>exit</code> không bao giờ return nên không có dòng trace cho exit.</li><li>Lệnh <code>trace</code> tự in <code>syscall trace -> 0</code> (nếu bit 22 bật), vì lúc kiểm tra thì sys_trace vừa đặt mask xong.</li><li>Dòng in của grep (write) hiện <i>trước</i> <code>syscall write -> 71</code>: chữ được in trong lúc syscall đang chạy.</li><li><code>exec -> 3</code> được in sau khi exec đã thay ảnh bộ nhớ: vẫn cùng struct proc, giá trị 3 là argc.</li></ul>`},
+{l:'0',k:'follow',q:`Khi gõ <code>trace 2 grep hello README</code> (bit fork), vì sao không thấy cái <code>fork</code> mà sh gọi để tạo tiến trình chạy trace?`,a:`<p>Thứ tự thời gian: sh (mask 0) gọi fork → con (mask 0, chép từ sh) exec trace → trace mới gọi <code>trace(2)</code>. Lúc fork xảy ra chưa ai bật mask, và <code>syscall()</code> kiểm tra mask của <i>tiến trình đang gọi</i> (sh). Trace chỉ thấy syscall sau <code>trace(mask)</code>, của tiến trình đó và các con nó tạo ra sau này.</p>`},
+{l:'0',k:'code',q:`Nếu quên dòng <code>np->tracemask = p->tracemask</code> trong <code>fork</code> thì sao? Còn nếu quên reset trong <code>freeproc</code>?`,a:`<ul><li>Quên chép trong fork: con có mask cũ của ô proc đó (thường là 0), nên syscall của các tiến trình con không được in. Ví dụ <code>trace 2 sh</code> rồi chạy lệnh: không thấy syscall của con.</li><li>Quên reset trong freeproc: <code>allocproc</code> không xoá tracemask, nên một ô proc dùng lại có thể mang mask cũ. Một tiến trình hoàn toàn không liên quan bỗng in trace. Đó là lý do <code>freeproc</code> có <code>p->tracemask = 0</code> (proc.c:169).</li></ul>`},
+{l:'0',k:'code',q:`<code>syscallnames[]</code> viết kiểu <code>[SYS_trace] "trace"</code> là cú pháp gì? Vì sao <code>syscall()</code> vẫn kiểm tra <code>syscalls[num]</code> khác 0?`,a:`<p>Designated initializer của C: phần tử ở chỉ số SYS_trace nhận giá trị "trace", các chỉ số không ghi là 0 (NULL). Tra bảng theo số syscall là O(1), không cần switch.</p><p>Bảng có lỗ (ví dụ số 24-28 của các lab khác không có hàm). <code>num > 0 && num < NELEM(syscalls) && syscalls[num]</code> chặn user đưa a7 bậy, tránh gọi con trỏ NULL hoặc đọc ngoài mảng; khi đó kernel in <code>unknown sys call</code> và trả -1.</p>`},
+{l:'0',k:'ly',q:`Vì sao tracemask là trường trong <code>struct proc</code> chứ không phải biến toàn cục của kernel?`,a:`<p>Trace phải áp dụng cho <b>một tiến trình và con của nó</b>, không phải cả hệ thống. Biến toàn cục sẽ khiến mọi tiến trình (init, sh, các lệnh khác trên CPU khác) đều bị in. Đặt trong struct proc thì fork chép được sang con, exec giữ nguyên, freeproc dọn được.</p>`},
+// ---------------- LAB 1
+{l:'1',k:'code',q:`<code>struct sysinfo</code> lớn bao nhiêu? Vì sao <code>sys_sysinfo</code> không khai báo một <code>struct sysinfo</code> rồi copyout một lần?`,a:`<p>fileinfo = 11 int + pids[64] = 300 byte × NFILE 100 = 30000; procinfo = 164 byte × NPROC 64 = 10496; cộng phần đầu 16 byte: khoảng <b>40.5 KB</b>.</p><p>Stack kernel của mỗi tiến trình chỉ 1 trang (4 KB) có guard page bên dưới, nên khai báo struct này làm tràn stack và hỏng hoặc panic. Cách làm: dựng <i>một</i> <code>fileinfo</code> (300 B) hoặc <code>procinfo</code> (164 B) cục bộ, rồi copyout tới <code>addr + offsetof(struct sysinfo, files) + n*sizeof(fi)</code>.</p><p>Phía user cũng vậy: <code>static struct sysinfo si;</code> nằm ở bss, vì stack user chỉ 1 trang.</p>`},
+{l:'1',k:'follow',q:`Đi theo code từ lúc gõ <code>sysinfo</code> tới khi bảng hiện ra.`,a:`<ol><li><code>user/sysinfo.c</code>: <code>sysinfo(&amp;si)</code> → stub <code>li a7, 23; ecall</code>.</li><li>uservec → usertrap → syscall → <code>sys_sysinfo</code> (sysproc.c): <code>argaddr(0, &amp;addr)</code>.</li><li><code>filesysinfo(addr + offsetof(files))</code> (file.c): với mỗi ô ftable, chụp thông tin dưới <code>ftable.lock</code>, nhả lock, rồi <code>procfilerefs</code> (proc.c) quét proc[] dưới từng <code>p->lock</code> để tìm pid nào giữ file đó, rồi copyout.</li><li><code>procsysinfo(addr + offsetof(procs))</code>: lấy <code>wait_lock</code> rồi <code>p->lock</code>, chụp pid, state, ppid, nsched, name, fd → chỉ số ftable (<code>fileindex</code>), nhả lock, copyout.</li><li><code>kfreemem()</code> (kalloc.c) đếm freelist.</li><li>copyout nfile, nproc, freemem; return 0 → userret → user in bảng.</li></ol>`},
+{l:'1',k:'code',q:`Bản Lab 1 đầu tiên giữ <code>ftable.lock</code> trong lúc gọi <code>procfilerefs</code>. Vì sao có thể deadlock, và bạn đã sửa thế nào?`,a:`<p>Hai thứ tự lấy lock ngược nhau (ABBA):</p><ul><li><code>fork</code>: <code>allocproc</code> trả về với <code>np->lock</code> đang giữ, rồi vòng <code>filedup</code> lấy <code>ftable.lock</code>. Thứ tự: p->lock → ftable.lock.</li><li>sysinfo bản cũ: <code>ftable.lock</code> → <code>p->lock</code> (trong procfilerefs).</li></ul><p>CPU A đang fork giữ np->lock, chờ ftable.lock; CPU B đang sysinfo giữ ftable.lock, chờ đúng np->lock đó: cả hai chờ nhau mãi.</p><p>Sửa (chỉ có ở lab2-full): chụp dữ liệu của ô ftable vào biến cục bộ <code>fi</code>, <b>nhả ftable.lock</b>, rồi mới gọi <code>procfilerefs</code>. Không còn lúc nào giữ hai lock theo thứ tự ngược.</p>`},
+{l:'1',k:'code',q:`Nhả <code>ftable.lock</code> rồi mới gọi <code>procfilerefs(f, ...)</code>: dữ liệu có thể lệch nhau. Có nguy hiểm không?`,a:`<p>Không gây lỗi bộ nhớ: <code>f</code> trỏ vào mảng tĩnh <code>ftable.file[]</code>, luôn hợp lệ; <code>procfilerefs</code> chỉ <i>so sánh con trỏ</i> <code>p->ofile[fd] == f</code>, không đọc qua f. Nếu file vừa bị đóng hoặc ô bị dùng lại giữa hai bước, thì ref và danh sách pid đến từ hai thời điểm rất gần nhau. Với một lệnh kiểu ps/lsof, ảnh chụp gần đúng là chấp nhận được, và đổi lại không bao giờ deadlock.</p>`},
+{l:'1',k:'code',q:`Vì sao <code>procsysinfo</code> lấy <code>wait_lock</code> trước <code>p->lock</code>?`,a:`<p><code>p->parent</code> được bảo vệ bằng <code>wait_lock</code> (chú thích trong proc.h), nên đọc <code>p->parent->pid</code> cần lock này. Thứ tự chung của xv6 là <b>wait_lock → p->lock</b> (exit, wait, fork đều theo thứ tự này). Lấy ngược lại sẽ tạo deadlock kiểu ABBA với exit/wait.</p>`},
+{l:'1',k:'follow',q:`Chạy <code>sysinfo</code> ngay sau boot thấy console có REF = 9, PIDS = 1 2 3, mọi fd đều trỏ ô 0. Giải thích số 9.`,a:`<pre>0  device  rw  9  24  dev  0  1 2 3</pre><ol><li>init (user/init.c): <code>open("console")</code> tạo struct file ô 0, ref 1; <code>dup(0)</code> hai lần → ref 3.</li><li>init fork sh: <code>filedup</code> fd 0,1,2 → ref 6.</li><li>sh fork con để chạy lệnh: thêm 3 → ref 9; con exec sysinfo vẫn giữ fd.</li></ol><p>Vòng <code>open("console")</code> ở đầu sh.c mở ra fd 3 là một struct file <i>mới</i> rồi đóng ngay, nên không cộng vào ô 0. 9 fd của 3 tiến trình cùng trỏ một struct file: nfd 9, npid 3, khớp với ref.</p>`},
+{l:'1',k:'code',q:`<code>fi.itype = f->ip->type</code> được đọc mà không <code>ilock</code>. Vì sao không ilock, và vì sao vẫn an toàn?`,a:`<p><code>ilock</code> là sleep-lock, có thể ngủ (và có thể đọc đĩa). Đang giữ spinlock <code>ftable.lock</code> thì không được ngủ: <code>sched</code> sẽ panic "sched locks", và ngắt đang tắt. File đang mở (ref &gt; 0) nên inode không bị giải phóng, và type của một inode đã cấp không đổi khi còn người mở, nên đọc thẳng vẫn đúng.</p>`},
+{l:'1',k:'code',q:`<code>nsched</code> tăng ở đâu, được bảo vệ bằng gì? Số đo init 13, sh 14, sysinfo 6 nói lên điều gì?`,a:`<p>Trong <code>scheduler()</code> (proc.c:481), ngay trước <code>swtch</code>: <code>p->state = RUNNING; p->nsched++;</code>, lúc đang giữ <code>p->lock</code>. <code>allocproc</code> đặt về 0.</p><p>Đó là số lần tiến trình được giao CPU. Mỗi lần ngủ (đọc console, đợi đĩa, wait) hoặc bị timer yield rồi chạy lại là +1. sysinfo mới chạy nhưng đã 6 lần: lần đầu qua forkret, rồi các lần ngủ chờ đĩa khi exec đọc file _sysinfo và bị timer cắt.</p>`},
+{l:'1',k:'ly',q:`Vì sao không copyout trong lúc còn giữ <code>p->lock</code> hoặc <code>ftable.lock</code>?`,a:`<p>Spinlock tắt ngắt (push_off) và bắt CPU khác quay chờ, nên vùng giữ lock phải ngắn. copyout phải dò page table và chép dữ liệu, có thể thất bại giữa chừng. Mẫu đúng: <b>chụp vào biến cục bộ dưới lock → nhả lock → copyout</b>. (Ở các kernel có phân trang theo yêu cầu, copyout còn có thể page fault và ngủ, càng không được giữ spinlock.)</p>`},
+{l:'1',k:'ly',q:`Trong bảng PROCESSES, vì sao sysinfo luôn thấy chính nó ở trạng thái <code>run</code>, còn init và sh là <code>sleep</code>?`,a:`<p>Lúc chụp, sysinfo đang thực thi syscall trên CPU nên là RUNNING (4). init ngủ trong <code>wait</code> (chờ con), sh ngủ trong <code>wait</code> chờ sysinfo kết thúc. Với CPUS=1 không thể có tiến trình RUNNING nào khác. Nhiều CPU hơn thì có thể thấy vài tiến trình run cùng lúc.</p>`},
+// ---------------- LAB 2
+{l:'2',k:'follow',q:`(Đề yêu cầu) Giải thích từng trang lá trong <code>vmprint grep hello README</code>: chứa gì và cờ gì.`,a:`<table><tr><th>Lá</th><th>Cờ</th><th>Chứa gì</th></tr><tr><td>L0[0] va 0x0</td><td>0x1b V R X U</td><td>text: code grep (segment R E)</td></tr><tr><td>L0[1] va 0x1000</td><td>0x17 V R W U</td><td>data/bss: <code>buf[1024]</code> ở 0x1010</td></tr><tr><td>L0[2] va 0x2000</td><td>0x07 V R W</td><td>guard: uvmclear bỏ U</td></tr><tr><td>L0[3] va 0x3000</td><td>0x17 V R W U</td><td>stack: chuỗi argv + mảng argv[]</td></tr><tr><td>L0[509]</td><td>0x13 V R U</td><td>USYSCALL: struct usyscall {pid}</td></tr><tr><td>L0[510]</td><td>0x07 V R W</td><td>TRAPFRAME (chỉ S-mode)</td></tr><tr><td>L0[511]</td><td>0x0b V R X</td><td>TRAMPOLINE, pa 0x80007000 dùng chung</td></tr></table><p>Các dòng ..0, ..255, .. ..0, .. ..511 có cờ 0x01 (chỉ V): trỏ xuống bảng cấp dưới.</p>`},
+{l:'2',k:'code',q:`<code>vmprint_walk</code> biết một PTE là lá hay trỏ xuống bảng con bằng cách nào?`,a:`<p>PTE hợp lệ mà không có R, W, X nào thì là con trỏ tới bảng cấp dưới; có ít nhất một trong ba thì là lá. Cùng quy tắc với <code>freewalk</code>.</p>`,c:R`for(int i = 0; i < 512; i++){
+  pte_t pte = pagetable[i];
+  if(pte & PTE_V){
+    uint64 pa = PTE2PA(pte);
+    printf("%s%d: pte %p pa %p\n", prefixes[depth], i, (uint64)pte, pa);
+    if((pte & (PTE_R|PTE_W|PTE_X)) == 0 && depth < 3)
+      vmprint_walk((pagetable_t)pa, depth + 1);
+  }
+}`},
+{l:'2',k:'code',q:`Đề yêu cầu in page table mà không ảnh hưởng exec thường. Bạn làm thế nào, và vì sao gọi vmprint ngay trước <code>return argc</code>?`,a:`<ul><li>Thêm syscall <code>exec_vmprint</code> (số 31). <code>sys_exec</code> và <code>sys_exec_vmprint</code> cùng gọi <code>do_sys_exec(print_pt)</code> với 0 / 1, rồi <code>kexec(path, argv, print_pt)</code>. Hàm <code>exec()</code> cũ vẫn là <code>kexec(..., 0)</code>.</li><li>Chương trình <code>user/vmprint.c</code>: <code>exec_vmprint(argv[1], argv + 1)</code>.</li><li>Gọi sau bước commit (exec.c:124-129): lúc đó <code>p->pagetable</code> đã là bảng <i>mới</i> đầy đủ (text, data, stack) và bảng cũ đã bị free. Gọi sớm hơn sẽ in bảng cũ hoặc bảng chưa xong.</li></ul>`},
+{l:'2',k:'ly',q:`Từ một địa chỉ ảo, tính chỉ số L2, L1, L0 và offset. Thử với 0x1010 và TRAMPOLINE.`,a:`<p>Sv39: <code>PX(level, va) = (va >> (12 + 9*level)) &amp; 0x1FF</code>, offset = 12 bit thấp.</p><ul><li>0x1010: L2 = 0, L1 = 0, L0 = 1, offset 0x010. Đúng trang data, buf nằm ở 0x10 trong trang.</li><li>TRAMPOLINE = MAXVA − 4096 = 0x3ffffff000: L2 = 255, L1 = 511, L0 = 511.</li></ul>`},
+{l:'2',k:'ly',q:`Đọc PTE <code>0x21fcd817</code>: pa là bao nhiêu, cờ gì?`,a:`<p><code>PTE2PA(pte) = (pte >> 10) &lt;&lt; 12</code>: 0x21fcd817 >> 10 = 0x87f36, &lt;&lt; 12 = <b>0x87f36000</b>.</p><p>10 bit thấp: 0x017 = 1 + 2 + 4 + 16 = <b>V R W U</b>. Đó là trang data của grep, nơi copyout ghi dữ liệu README.</p>`},
+{l:'2',k:'ly',q:`grep dùng bao nhiêu trang cho page table và bao nhiêu trang khác?`,a:`<ul><li>Page table: L2 gốc 1 + L1 2 (nhánh 0 và 255) + L0 2 = <b>5 trang</b>.</li><li>User: text, data, guard, stack = 4 trang. Thêm trapframe và usyscall riêng = 6.</li><li>Trampoline dùng chung với mọi tiến trình, không tính.</li></ul>`},
+{l:'2',k:'ly',q:`Vì sao <code>MAXVA = 1L &lt;&lt; 38</code> chứ không phải 1 &lt;&lt; 39?`,a:`<p>Sv39 bắt các bit 63..39 phải bằng bit 38 (mở rộng dấu). Địa chỉ có bit 38 = 1 phải có cả 25 bit cao bằng 1. xv6 tránh rắc rối đó bằng cách chỉ dùng nửa dưới, nên va hợp lệ &lt; 2^38. Vì thế L2 lớn nhất mà xv6 dùng là 255 (không phải 511).</p>`},
+{l:'2',k:'code',q:`pgaccess: <code>PTE_A</code> là bit mấy, ai bật, ai xoá?`,a:`<p>Bit 6 (<code>#define PTE_A (1L &lt;&lt; 6)</code>, riscv.h:346). Phần cứng bật: bộ dò page table của MMU đánh dấu khi xử lý TLB miss cho trang đó (đọc, ghi hay lấy lệnh). Kernel không bật bao giờ, chỉ đọc và xoá trong <code>sys_pgaccess</code>.</p>`},
+{l:'2',k:'code',q:`Trong <code>sys_pgaccess</code>, vì sao copyout mask <i>trước</i> rồi mới xoá PTE_A?`,a:`<p>Nếu mask_va sai (NULL, trang không có W, ngoài sz), copyout trả -1 và hàm return luôn, bit A vẫn còn. Lần gọi sau với địa chỉ đúng vẫn thấy được các truy cập đó. Xoá trước thì thông tin mất vĩnh viễn. pgaccess_extended_test có kiểm tra "post-failure pgaccess".</p>`},
+{l:'2',k:'code',q:`Vì sao phải <code>sfence_vma()</code> sau khi xoá PTE_A?`,a:`<p>TLB giữ bản sao của PTE, kể cả trạng thái A đã bật. Phần cứng chỉ đánh dấu A khi gặp TLB <i>miss</i>. Nếu không flush, lần truy cập sau trúng TLB, không có miss, nên A trong RAM không được bật lại và pgaccess báo sai là "không truy cập".</p>`},
+{l:'2',k:'follow',q:`Đi theo <code>pgaccess_test</code>: vì sao kết quả phải là <code>0x40000006</code>?`,a:`<ol><li><code>malloc(32*PGSIZE)</code> → sbrk → uvmalloc map 32 trang mới.</li><li>pgaccess lần 1: gom và xoá mọi bit A (kết quả bỏ đi).</li><li><code>buf[PGSIZE*1] += 1</code>, trang 2, trang 30: load + store, MMU bật A ở ba PTE đó.</li><li>pgaccess lần 2: walk 32 trang, thấy A ở trang 1, 2, 30 → <code>(1&lt;&lt;1)|(1&lt;&lt;2)|(1&lt;&lt;30)</code> = 0x2 + 0x4 + 0x40000000 = <b>0x40000006</b>; copyout 4 byte; xoá A; sfence.</li></ol>`},
+{l:'2',k:'code',q:`Kernel copyout vào mask có làm bật bit A của trang chứa biến mask không?`,a:`<p>Không. copyout tự walk page table user để lấy pa, rồi <code>memmove</code> tới pa bằng page table <b>kernel</b> (RAM được ánh xạ 1-1). MMU chỉ bật A trên PTE được dùng để dịch, ở đây là PTE của kernel. Test cố tình đặt <code>guard_frame.abits</code> nằm trong vùng đang đo để kiểm tra điều này.</p>`},
+{l:'2',k:'code',q:`<code>sys_pgaccess</code> kiểm tra những gì để user không lạm dụng?`,a:`<ul><li><code>0 ≤ npages ≤ 64</code> (mask tối đa 64 bit, mảng <code>ptes[64]</code> trên stack kernel).</li><li>Vùng phải nằm gọn trong <code>[0, PGROUNDUP(sz))</code>, hoặc đúng 1 trang USYSCALL. TRAPFRAME, TRAMPOLINE, KERNBASE, MAXVA đều trả -1.</li><li>Mỗi PTE phải có V và U.</li><li>mask_va được copyout kiểm tra (phải map, có U và W).</li></ul>`},
+{l:'2',k:'code',q:`Sau <code>fork</code>, con ghi vào buf. Bit A bên cha có bật không? <code>uvmcopy</code> có chép cờ A không?`,a:`<p>uvmcopy chép <code>PTE_FLAGS(*pte)</code>, gồm cả A, nên lúc fork con kế thừa trạng thái A của cha. Nhưng sau đó con ghi vào trang vật lý <i>của con</i>, qua PTE của con; PTE của cha không bị đụng. Test "parent pgaccess after fork" mong cha nhận abits = 0.</p>`},
+{l:'2',k:'code',q:`<code>ugetpid()</code> lấy pid mà không cần syscall như thế nào? Vì sao trang USYSCALL chỉ có R|U?`,a:`<ul><li><code>allocproc</code> (proc.c:138-145): kalloc trang <code>p->usyscall</code>, ghi <code>pid</code> vào.</li><li><code>proc_pagetable</code> map nó ở <code>USYSCALL</code> (ngay dưới TRAPFRAME) với <code>PTE_R | PTE_U</code>.</li><li><code>user/ulib.c:156</code>: <code>return ((struct usyscall *)USYSCALL)->pid;</code> chỉ là một lệnh load, không có ecall, không vào kernel.</li><li>Không có W: user ghi vào sẽ bị store page fault. Chạy thật: <code>usertrap(): unexpected scause 0xf ... stval=0x3fffffd000</code>. Trang do kernel quản lý, user không được sửa.</li><li><code>freeproc</code> kfree trang này.</li></ul>`},
+{l:'2',k:'code',q:`<code>freemem</code> được tính thế nào? Sau boot đo được 133316608 byte (32548 trang); vì sao không phải đủ 128 MB?`,a:`<p><code>kfreemem()</code> (kalloc.c): lấy <code>kmem.lock</code>, đi hết <code>kmem.freelist</code>, mỗi nút cộng 4096.</p><p>128 MB = 32768 trang. Khoảng 220 trang đã dùng: ảnh kernel (code, data từ 0x80000000 tới <code>end</code>, freerange bắt đầu sau đó), page table kernel, 64 kernel stack (<code>proc_mapstacks</code>), và bộ nhớ của init, sh, sysinfo (trang user, page table, trapframe, usyscall).</p>`},
+{l:'2',k:'ly',q:`Vì sao <code>kfreemem</code> phải lấy <code>kmem.lock</code>? Có cách nào nhanh hơn đi hết danh sách?`,a:`<p>CPU khác có thể đang <code>kalloc</code>/<code>kfree</code>, sửa freelist cùng lúc; đi danh sách không lock có thể theo con trỏ đang bị sửa. Đi hết là O(số trang trống), khoảng 32 nghìn bước. Nhanh hơn: giữ biến đếm <code>nfree</code>, tăng trong kfree, giảm trong kalloc dưới cùng <code>kmem.lock</code>; khi đó freemem là O(1).</p>`},
+// ---------------- LÝ THUYẾT
+{l:'x',k:'ly',q:`Lệnh <code>ecall</code> làm gì ở mức phần cứng? Ai đổi page table?`,a:`<p>Phần cứng: ghi <code>scause = 8</code>, <code>sepc</code> = địa chỉ ecall, lưu chế độ cũ vào <code>sstatus.SPP</code>, tắt ngắt, chuyển sang supervisor mode, nhảy tới <code>stvec</code>. Nó <b>không</b> đổi satp, không đổi stack. Code trampoline <code>uservec</code> mới đổi satp sang page table kernel và đặt sp = kstack.</p>`},
+{l:'x',k:'ly',q:`<code>trapframe</code> khác <code>context</code> thế nào?`,a:`<ul><li><b>trapframe</b>: một trang riêng mỗi tiến trình, chứa <i>toàn bộ</i> thanh ghi user lúc trap + kernel_satp/sp/trap/hartid. Dùng khi đi user ↔ kernel (uservec/userret, syscall đọc a0..a7).</li><li><b>context</b> (trong struct proc): chỉ ra, sp, s0..s11 của <i>luồng kernel</i>. Dùng khi <code>swtch</code> chuyển giữa tiến trình và scheduler. fork đặt <code>context.ra = forkret</code>.</li></ul>`},
+{l:'x',k:'ly',q:`Vì sao kernel không đọc thẳng con trỏ user mà phải dùng copyin/copyout?`,a:`<p>Lúc chạy trong kernel, satp là page table kernel: va user (ví dụ 0x1010) không được map hoặc map tới thứ khác. copyin/copyout tự <code>walk(p->pagetable, va)</code> để lấy pa rồi chép qua ánh xạ 1-1. Đồng thời chúng kiểm tra PTE_V, PTE_U (và PTE_W khi ghi), nên user không thể lừa kernel đọc/ghi vào bộ nhớ kernel bằng một con trỏ bậy.</p>`},
+{l:'x',k:'ly',q:`fd, struct file, inode khác nhau thế nào? Offset nằm ở đâu? Hai tiến trình sau fork đọc chung một fd thì sao?`,a:`<ul><li><b>fd</b>: chỉ số trong <code>p->ofile[16]</code>, riêng mỗi tiến trình.</li><li><b>struct file</b>: phần tử trong <code>ftable</code> toàn hệ thống: type, readable/writable, <b>off</b>, ref, con trỏ ip.</li><li><b>inode</b>: chính file trên đĩa (size, addrs[]), dùng chung cho mọi lần mở.</li></ul><p>fork/dup làm hai fd trỏ <i>cùng</i> struct file (ref++), nên chung offset: cha con đọc nối tiếp nhau. Hai lần <code>open</code> riêng thì có hai struct file, hai offset độc lập.</p>`},
+{l:'x',k:'follow',q:`Vì sao fd mới luôn là số nhỏ nhất còn trống? Shell dùng điều đó để làm <code>echo hi &gt; out</code> thế nào?`,a:`<p><code>fdalloc</code> (sysfile.c:40) quét từ 0 và lấy ô trống đầu tiên. Shell (sh.c:83-90, case REDIR) ở tiến trình con: <code>close(1)</code> → <code>open("out", O_WRONLY|O_CREATE)</code> chắc chắn nhận fd 1 → exec echo. echo vẫn write(1, ...) như thường nhưng dữ liệu vào file.</p>`},
+{l:'x',k:'ly',q:`exec giữ lại những gì của tiến trình và thay những gì?`,a:`<ul><li><b>Giữ</b>: struct proc, pid, parent, <code>ofile[]</code> (fd 0,1,2), cwd, tracemask, kernel stack, trang trapframe, usyscall.</li><li><b>Thay</b>: page table và toàn bộ bộ nhớ user, sz, name, trapframe->epc (= entry), sp, a1 (argv); a0 = argc qua giá trị trả về.</li></ul><p>Vì vậy trace (mask) và redirect (fd) sống sót qua exec.</p>`},
+{l:'x',k:'ly',q:`ZOMBIE là gì? Vì sao tiến trình không tự giải phóng hết khi exit? Cha chết trước thì sao?`,a:`<p>exit đóng file, iput cwd, rồi thành ZOMBIE và <code>sched()</code>, nhưng chưa free bộ nhớ, page table hay kernel stack: nó đang chạy trên chính kstack đó. Cha gọi <code>wait</code> mới <code>freeproc</code> và lấy xstate. Nếu cha chết trước, <code>reparent</code> giao con cho init; init chạy vòng <code>wait</code> mãi để dọn.</p>`},
+{l:'x',k:'ly',q:`<code>sleep(chan, lk)</code> vì sao phải nhận một lock? "Lost wakeup" là gì?`,a:`<p>Người ngủ kiểm tra điều kiện (ví dụ <code>cons.r == cons.w</code>) dưới lk. Nếu nhả lk rồi mới ngủ, ngắt có thể đến đúng giữa hai bước và gọi wakeup khi chưa ai ngủ, rồi tiến trình ngủ mãi: đó là lost wakeup. <code>sleep</code> lấy <code>p->lock</code> trước rồi mới nhả lk, và wakeup cũng phải lấy p->lock, nên không có khe hở.</p>`},
+{l:'x',k:'ly',q:`Spinlock khác sleep-lock thế nào? Vì sao không được ngủ khi đang giữ spinlock?`,a:`<p>Spinlock: quay chờ, tắt ngắt trên CPU đang giữ (push_off), dùng cho vùng ngắn. Sleep-lock (ví dụ <code>ip->lock</code>): người chờ ngủ, dùng được cho việc lâu như đọc đĩa. Ngủ khi giữ spinlock: ngắt đang tắt, CPU khác cần lock sẽ quay mãi, và <code>sched</code> kiểm tra <code>noff == 1</code> nên panic "sched locks". Đây là lý do Lab 1 không ilock trong lúc giữ ftable.lock.</p>`},
+{l:'x',k:'ly',q:`Page table kernel trông như thế nào? Kernel stack có guard page không?`,a:`<p><code>kvmmake</code>: thiết bị (UART, virtio, PLIC) và RAM từ KERNBASE (0x80000000) tới PHYSTOP được ánh xạ 1-1 (va = pa), nhờ đó kernel dùng pa như con trỏ. Trampoline map ở đỉnh. <code>KSTACK(p)</code> đặt mỗi kernel stack 1 trang ngay dưới trampoline, xen kẽ một trang <b>không map</b> làm guard, nên tràn kstack gây page fault thay vì đè dữ liệu.</p>`},
+{l:'x',k:'follow',q:`Một tiến trình đang chạy ở user bị lấy CPU như thế nào?`,a:`<p>Timer ngắt → uservec → <code>usertrap</code> → <code>devintr()</code> trả 2 → <code>yield()</code>: lấy p->lock, state = RUNNABLE, <code>sched()</code> → <code>swtch(&amp;p->context, &amp;cpu->context)</code> về scheduler. Scheduler chọn tiến trình RUNNABLE khác, nsched của nó +1. Khi đến lượt lại, swtch quay về trong yield → usertrap → usertrapret → user tiếp tục như chưa có gì.</p>`},
+{l:'x',k:'ly',q:`<code>begin_op</code>/<code>end_op</code> trong sys_open và exec để làm gì?`,a:`<p>Mở và đóng một giao dịch của lớp log. Mọi ghi đĩa trong khoảng đó (cập nhật inode, bitmap, thư mục; ngay cả <code>iput</code> cũng có thể free inode) được ghi vào log trước, rồi mới ghi vào chỗ thật khi commit. Nếu máy sập giữa chừng, khi khởi động lại log được chạy lại hoặc bỏ qua cả gói, nên file system không bị nửa vời.</p>`}
+];
+const $=id=>document.getElementById(id);
+const LN={'0':'Lab 0','1':'Lab 1','2':'Lab 2','x':'Lý thuyết'},KN={code:'Code',follow:'Follow code',ly:'Lý thuyết'};
+let known={};try{known=JSON.parse(localStorage.getItem('xv6-vandap-known')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('xv6-vandap-known',JSON.stringify(known))}catch(e){}};
+let fl='',fk='',order=Q.map((_,i)=>i),allOpen=false;
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){
+  const ids=order.filter(i=>(!fl||Q[i].l===fl)&&(!fk||(fk==='todo'?!known['q'+i]:Q[i].k===fk)));
+  $('qlist').innerHTML=ids.length?ids.map(i=>{const x=Q[i];return `<details class="qc" data-i="${i}"${allOpen?' open':''}><summary><span class="qn">${i+1}</span><span class="qt"><span class="qtag">${LN[x.l]} · ${KN[x.k]}</span>${known['q'+i]?'<span class="qok">Đã thuộc</span>':''}<span class="qq">${x.q}</span></span></summary><div class="qa">${x.a}${x.c?`<pre>${esc(x.c)}</pre>`:''}<label class="qk"><input type="checkbox" data-k="${i}"${known['q'+i]?' checked':''}> Đã thuộc câu này</label></div></details>`}).join(''):'<p class="count">Không còn câu nào trong bộ lọc này.</p>';
+  const tot=Q.filter((x,i)=>!fl||x.l===fl).length,ok=Q.filter((x,i)=>(!fl||x.l===fl)&&known['q'+i]).length;
+  $('qcnt').textContent=`Đang hiện ${ids.length} câu · đã thuộc ${ok}/${tot}`;
+}
+document.querySelectorAll('[data-ql]').forEach(b=>b.addEventListener('click',()=>{fl=b.dataset.ql;document.querySelectorAll('[data-ql]').forEach(o=>o.setAttribute('aria-pressed',o===b));render()}));
+document.querySelectorAll('[data-qk]').forEach(b=>b.addEventListener('click',()=>{fk=b.dataset.qk;document.querySelectorAll('[data-qk]').forEach(o=>o.setAttribute('aria-pressed',o===b));render()}));
+$('qshuf').addEventListener('click',()=>{for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}render()});
+$('qopen').addEventListener('click',()=>{allOpen=!allOpen;$('qopen').textContent=allOpen?'Đóng hết đáp án':'Mở hết đáp án';render()});
+$('qlist').addEventListener('change',e=>{const k=e.target.dataset.k;if(k==null)return;if(e.target.checked)known['q'+k]=1;else delete known['q'+k];save();const d=e.target.closest('details');const op=d.open;render();const nd=document.querySelector(`.qc[data-i="${k}"]`);if(nd&&op)nd.open=true});
+render();
+}
+</script>
+
+<script>
+{
+const R=String.raw;
+const S=[
+{k:'A',id:'go-lenh',name:'Gõ lệnh',c:'#5b6478',sub:'sh đang ngủ trong read(0); phím Enter đánh thức nó và dòng "grep hello README\\n" được chép vào buf của sh.',st:[
+{t:'getcmd',w:'user/sh.c:160 · 135',g:'p',code:R`@@while(getcmd(buf, sizeof(buf)) >= 0){
+  ...
+  if(fork1() == 0)
+    runcmd(parsecmd(buf));
+  wait(0);
+}
+
+int getcmd(char *buf, int nbuf){
+  write(2, "$ ", 2);
+  memset(buf, 0, nbuf);
+@@  gets(buf, nbuf);`,b:'<ul><li>Vòng lặp chính của shell: in <code>$ </code>, đọc một dòng, fork, đợi.</li><li><code>gets</code> (ulib.c:72) gọi <code>read(0, &c, 1)</code> từng ký tự.</li></ul>',s:'sh (pid 2) đang chạy ở user mode, page table của sh trong satp.'},
+{t:'ecall',w:'user/usys.S:24',g:'p',code:R`read:
+@@ li a7, SYS_read      # 5
+@@ ecall
+ ret`,b:'<ul><li>Số syscall vào <code>a7</code>, đối số trong <code>a0..a2</code>.</li><li><code>ecall</code>: CPU chuyển sang supervisor mode và nhảy tới <code>stvec</code> = uservec trong trampoline.</li></ul>',s:'Chưa đổi page table: vẫn đang dùng page table user.'},
+{t:'uservec',w:'kernel/trampoline.S:22 → :98',g:'pt',code:R`uservec:
+        csrw sscratch, a0
+        li a0, TRAPFRAME
+        sd ra, 40(a0)   ... lưu 31 thanh ghi
+        ld sp, 8(a0)    # kernel_sp
+        ld tp, 32(a0)   # hartid
+        ld t0, 16(a0)   # usertrap
+        ld t1, 0(a0)    # kernel_satp
+        sfence.vma zero, zero
+@@        csrw satp, t1
+        sfence.vma zero, zero
+@@        jr t0`,b:'<ul><li>Lưu toàn bộ thanh ghi user vào <b>TRAPFRAME</b> (va 0x3fffffe000).</li><li><code>csrw satp, t1</code>: <b>đổi sang page table kernel</b>.</li><li>Trampoline map cùng va ở cả hai page table, nên lệnh kế tiếp sau khi đổi satp vẫn lấy được.</li></ul>',s:'satp = page table kernel; sp = kstack của sh.'},
+{t:'usertrap',w:'kernel/trap.c:37',g:'p',code:R`w_stvec((uint64)kernelvec);
+struct proc *p = myproc();
+p->trapframe->epc = r_sepc();
+@@if(r_scause() == 8){
+  if(killed(p)) exit(-1);
+@@  p->trapframe->epc += 4;
+  intr_on();
+@@  syscall();
+}`,b:'<ul><li><code>scause == 8</code>: ecall từ user, tức là syscall.</li><li><code>epc += 4</code> để lúc về chạy lệnh <i>sau</i> ecall, không gọi lại.</li></ul>',s:'trapframe->epc trỏ tới lệnh ret trong usys.S.'},
+{t:'syscall',w:'kernel/syscall.c:180',g:'p',code:R`num = p->trapframe->a7;
+if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
+@@  p->trapframe->a0 = syscalls[num]();
+  if((p->tracemask >> num) & 1)
+    printf("syscall %s -> %d\n", syscallnames[num], (int)p->trapframe->a0);
+}`,b:'<ul><li>Tra bảng con trỏ hàm bằng <code>a7</code>.</li><li>Giá trị trả về ghi vào <code>trapframe->a0</code>, userret sẽ nạp lại vào thanh ghi a0.</li><li>Đây là chỗ Lab 0 trace in ra.</li></ul>',s:'num = 5 → sys_read.'},
+{t:'consoleread',w:'kernel/sysfile.c:69 → file.c:108 → console.c:80',g:'pf',code:R`// sys_read → argfd(0) → ofile[0]
+// fileread: FD_DEVICE → devsw[CONSOLE].read
+while(n > 0){
+  while(cons.r == cons.w){
+    if(killed(myproc())) ...
+@@    sleep(&cons.r, &cons.lock);
+  }
+  c = cons.buf[cons.r++ % INPUT_BUF_SIZE];
+@@  either_copyout(user_dst, dst, &cbuf, 1);
+  if(c == '\n') break;
+}`,b:'<ul><li>fd 0 → <code>struct file</code> kiểu <code>FD_DEVICE</code>, major = CONSOLE.</li><li>Chưa có dòng nào: <code>sleep</code> → <code>sched</code> → <code>swtch</code>; CPU về scheduler.</li></ul>',s:'sh: SLEEPING trên kênh &cons.r.'},
+{t:'consoleintr',w:'uart.c:176 → console.c:136 · :172',g:'p',code:R`// mỗi phím: ngắt UART → devintr → uartintr → consoleintr(c)
+consputc(c);                       // echo
+cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+if(c == '\n' || c == C('D') || ...){
+  cons.w = cons.e;
+@@  wakeup(&cons.r);
+}`,b:'<ul><li>Mỗi ký tự được echo ra màn hình và nhét vào <code>cons.buf</code>.</li><li>Gặp Enter: <code>wakeup</code> chuyển sh sang RUNNABLE, scheduler sẽ chạy lại nó.</li></ul>',s:'sh: SLEEPING → RUNNABLE → RUNNING, tiếp tục trong consoleread.'},
+{t:'userret',w:'kernel/trap.c:90 → trampoline.S:101',g:'pt',code:R`// usertrapret
+w_stvec(TRAMPOLINE + (uservec - trampoline));
+p->trapframe->kernel_satp = r_satp();
+p->trapframe->kernel_sp   = p->kstack + PGSIZE;
+w_sepc(p->trapframe->epc);
+@@uint64 satp = MAKE_SATP(p->pagetable);
+((void (*)(uint64))trampoline_userret)(satp);
+
+userret:
+@@        csrw satp, a0       # page table user
+        ld ... (khôi phục thanh ghi)
+        ld a0, 112(a0)
+@@        sret`,b:'<ul><li>Chuẩn bị trapframe cho lần trap sau, rồi đổi satp về page table user.</li><li><code>sret</code> về user mode tại epc. Mọi syscall đều quay về theo đường này.</li></ul>',s:'buf của sh = "grep hello README\\n". sh chạy parsecmd (sh.c:329) → execcmd argv = {"grep","hello","README"}.'}
+]},
+{k:'B',id:'fork',name:'fork',c:'#1240e0',sub:'sh nhân bản chính nó. Một lần gọi, hai lần trả về: cha nhận pid con, con nhận 0.',st:[
+{t:'fork1',w:'user/sh.c:168 · 183 → usys.S:4',g:'p',code:R`@@if(fork1() == 0)
+  runcmd(parsecmd(buf));
+wait(0);
+
+int fork1(void){
+  int pid;
+@@  pid = fork();      // li a7, SYS_fork(1); ecall
+  if(pid == -1) panic("fork");
+  return pid;
+}`,b:'<ul><li>Lại ecall → uservec → usertrap → syscall → <code>sys_fork</code> (sysproc.c:28) → <code>fork</code>.</li></ul>',s:'Đang ở kernel, myproc() = sh (pid 2).'},
+{t:'allocproc',w:'kernel/proc.c:111 · 94',g:'p',code:R`for(p = proc; p < &proc[NPROC]; p++) {
+  acquire(&p->lock);
+@@  if(p->state == UNUSED) goto found;
+  release(&p->lock);
+}
+found:
+@@  p->pid = allocpid();     // nextpid++
+  p->state = USED;
+@@  p->trapframe = (struct trapframe *)kalloc();
+  p->usyscall  = kalloc();  // LAB_PGTBL
+  p->pagetable = proc_pagetable(p);`,b:'<ul><li>Lấy ô trống trong mảng <code>proc[NPROC]</code>.</li><li>pid chỉ tăng: init 1, sh 2, lệnh đầu tiên tạo pid 3, lệnh sau 4…</li><li>Trang trapframe riêng cho con.</li></ul>',s:'Con: pid 3, state USED, có trapframe (1 trang) + usyscall (1 trang).'},
+{t:'proc_pagetable',w:'kernel/proc.c:196 → vm.c:204',g:'t',code:R`// uvmcreate
+@@pagetable = (pagetable_t) kalloc();
+memset(pagetable, 0, PGSIZE);   // 512 PTE = 0
+
+// proc_pagetable
+@@mappages(pagetable, TRAMPOLINE, PGSIZE, (uint64)trampoline, PTE_R | PTE_X);
+@@mappages(pagetable, TRAPFRAME,  PGSIZE, (uint64)p->trapframe, PTE_R | PTE_W);
+mappages(pagetable, USYSCALL,   PGSIZE, (uint64)p->usyscall,  PTE_R | PTE_U);`,b:'<ul><li><code>uvmcreate</code>: một trang 4096 byte = 512 PTE toàn số 0. Đây là <b>gốc L2</b>, chưa map gì.</li><li>Map 3 trang trên cùng không gian địa chỉ. Chưa có trang user nào: va 0 trở lên trống.</li><li>TRAMPOLINE và TRAPFRAME không có <code>PTE_U</code>: user không đọc được, chỉ trampoline (chạy ở S-mode) dùng.</li></ul>',s:'Page table con: gốc L2 rỗng → sắp có 3 ánh xạ ở đỉnh.'},
+{t:'mappages + walk',w:'kernel/vm.c:144 · 86',g:'t',code:R`// mappages: mỗi trang
+@@pte = walk(pagetable, a, 1);
+if(*pte & PTE_V) panic("mappages: remap");
+@@*pte = PA2PTE(pa) | perm | PTE_V;
+
+// walk: đi từ L2 xuống L1, tạo trang PT nếu thiếu
+for(int level = 2; level > 0; level--) {
+  pte_t *pte = &pagetable[PX(level, va)];
+  if(*pte & PTE_V) {
+    pagetable = (pagetable_t)PTE2PA(*pte);
+  } else {
+@@    pagetable = (pde_t*)kalloc();  memset(...);
+@@    *pte = PA2PTE(pagetable) | PTE_V;
+  }
+}
+return &pagetable[PX(0, va)];`,b:'<ul><li>va 39 bit chia 3 chỉ số 9 bit: <code>PX(2)=va[38:30]</code>, <code>PX(1)=va[29:21]</code>, <code>PX(0)=va[20:12]</code>.</li><li>TRAMPOLINE = 0x3ffffff000 → chỉ số <b>255 / 511 / 511</b>.</li><li>Lần map TRAMPOLINE: L2[255] và L1[511] trống nên <code>walk(alloc=1)</code> kalloc <b>2 trang PT</b> mới; PTE trỏ xuống chỉ có cờ V (không R/W/X), nghĩa là "trang PT cấp dưới".</li><li>TRAPFRAME (L0[510]) và USYSCALL (L0[509]) dùng lại đúng trang L0 đó, không cấp thêm.</li></ul>',s:`<pre>L2[255] pte ...c001 (chỉ V) → L1
+  L1[511] pte ...b801 (chỉ V) → L0
+    L0[509] V R U    USYSCALL
+    L0[510] V R W    TRAPFRAME
+    L0[511] V R X    pa 0x80007000 TRAMPOLINE</pre>PTE = (pa >> 12) << 10 | cờ. Ví dụ 0x20001c0b: (>>10)<<12 = 0x80007000, cờ 0x00b = V R X.`},
+{t:'context.ra',w:'kernel/proc.c:159',g:'p',code:R`memset(&p->context, 0, sizeof(p->context));
+@@p->context.ra = (uint64)forkret;
+@@p->context.sp = p->kstack + PGSIZE;
+return p;`,b:'<ul><li><code>context</code> là bộ thanh ghi kernel mà <code>swtch</code> nạp khi chuyển sang tiến trình này.</li><li>swtch kết thúc bằng <code>ret</code>, nhảy tới <code>ra</code>. Vì vậy lần đầu con chạy sẽ vào <b>forkret</b>, với stack kernel riêng của nó.</li><li>Không liên quan page table: đây là chuẩn bị cho scheduler (ga B8).</li></ul>',s:'Con chưa chạy được: state vẫn USED.'},
+{t:'uvmcopy',w:'kernel/vm.c:313',g:'t',code:R`for(i = 0; i < sz; i += PGSIZE){
+@@  pte = walk(old, i, 0);          // tìm, không tạo
+  pa = PTE2PA(*pte);
+  flags = PTE_FLAGS(*pte);
+@@  mem = kalloc();
+@@  memmove(mem, (char*)pa, PGSIZE);
+@@  mappages(new, i, PGSIZE, (uint64)mem, flags);
+}`,b:'<ul><li>Với <b>mỗi trang</b> trong <code>[0, sz)</code> của sh: tìm PTE trong page table cha, cấp trang vật lý mới, chép nguyên 4096 byte, map vào con ở <b>cùng va, cùng cờ, khác pa</b>.</li><li>sh có sz = 0x5000, tức là <b>5 vòng</b>: text 2 trang, data 1, guard 1 (cờ chép y nguyên, vẫn không có U), stack 1.</li><li>Vòng đầu (va 0) gọi walk(alloc=1) trên con: L2[0] và L1[0] trống nên kalloc thêm 2 trang PT.</li><li>Chép thật, không chia sẻ trang. (Lab cow sẽ sửa chỗ này thành copy-on-write.)</li></ul>',s:`<pre>page table sh (vmprint sh):
+va 0x0000  V R X U  text
+va 0x1000  V R X U  text
+va 0x2000  V R W U  data
+va 0x3000  V R W    guard
+va 0x4000  V R W U  stack
+→ con có đúng 5 va này, 5 pa mới</pre>Đếm theo code, fork cấp 12 trang: trapframe 1 + usyscall 1 + L2 1 + PT cho đỉnh 2 + PT cho va 0 thêm 2 + dữ liệu 5.`},
+{t:'a0 = 0',w:'kernel/proc.c:336 · 339 · 49',g:'pf',code:R`np->sz = p->sz;
+np->tracemask = p->tracemask;
+@@*(np->trapframe) = *(p->trapframe);
+@@np->trapframe->a0 = 0;
+for(i = 0; i < NOFILE; i++)
+  if(p->ofile[i])
+@@    np->ofile[i] = filedup(p->ofile[i]);   // ref++
+np->cwd = idup(p->cwd);
+safestrcpy(np->name, p->name, sizeof(p->name));`,b:'<ul><li>Copy toàn bộ thanh ghi user: cùng <code>epc</code> (sau ecall), cùng <code>sp</code>. Con sẽ "quay về" đúng chỗ cha đang đứng.</li><li>Chỉ sửa một thanh ghi: <code>a0 = 0</code>. Đó là giá trị fork trả về ở con.</li><li><code>filedup</code>: con trỏ tới cùng <code>struct file</code> console, ref tăng; con có sẵn fd 0, 1, 2.</li></ul>',s:'Con: tên "sh", tracemask 0, ofile[0..2] = file console của cha.'},
+{t:'return pid',w:'kernel/proc.c:358 → sh.c:170 → proc.c:427',g:'p',code:R`acquire(&np->lock);
+@@np->state = RUNNABLE;
+release(&np->lock);
+@@return pid;          // syscall(): cha->trapframe->a0 = 3
+
+// cha về user: fork1() == 3 → không vào runcmd
+@@wait(0);             // → sys_wait → wait()
+//   chưa có con ZOMBIE → sleep(p, &wait_lock)`,b:'<ul><li>Con RUNNABLE. Cha nhận <code>a0 = pid con</code> qua đường usertrapret → userret.</li><li>Ở user, <code>3 == 0</code> sai nên cha bỏ qua runcmd và vào <code>wait</code>, rồi ngủ.</li></ul>',s:'sh: SLEEPING trên chính nó (chan = p). Con: RUNNABLE.'},
+{t:'forkret',w:'proc.c:481 · 502 → proc.c:554',g:'p',code:R`// scheduler
+if(p->state == RUNNABLE) {
+  p->state = RUNNING;
+  c->proc = p;
+@@  swtch(&c->context, &p->context);   // ret → context.ra
+}
+
+// forkret
+release(&myproc()->lock);
+@@usertrapret();`,b:'<ul><li><code>swtch</code> nạp context của con; <code>ret</code> nhảy tới <code>forkret</code> (đặt ở ga B5).</li><li><code>usertrapret</code> → <code>userret</code>: satp = page table con, nạp a0 = 0, sret tới epc đã copy.</li><li>Ở user, <code>fork1()</code> trả về 0 nên con vào <code>runcmd</code> → <code>exec(argv[0], argv)</code> (sh.c:79).</li></ul>',s:'Con RUNNING ở user, vẫn chạy code của sh trên bản sao bộ nhớ.'}
+]},
+{k:'C',id:'exec',name:'exec grep',c:'#c26a00',sub:'Con của sh vứt bỏ ảnh bộ nhớ sh, dựng page table mới từ file ELF _grep.',st:[
+{t:'sys_exec',w:'kernel/sysfile.c:478 · 435',g:'t',code:R`argaddr(1, &uargv);
+@@if(argstr(0, path, MAXPATH) < 0) return -1;   // copyinstr
+for(i=0;; i++){
+@@  fetchaddr(uargv+sizeof(uint64)*i, (uint64*)&uarg);   // copyin
+  if(uarg == 0){ argv[i] = 0; break; }
+  argv[i] = kalloc();
+@@  fetchstr(uarg, argv[i], PGSIZE);
+}
+int ret = kexec(path, argv, print_pt);`,b:'<ul><li><code>path</code> và <code>argv</code> là con trỏ <b>user</b>. Kernel đang dùng page table kernel nên không đọc thẳng được.</li><li><code>copyin/copyinstr</code> tự <code>walk</code> page table của tiến trình để ra pa rồi chép. Phải chép sang kernel vì page table cũ sắp bị huỷ.</li></ul>',s:'path = "grep"; argv = {"grep","hello","README",0} nằm trong 3 trang kernel.'},
+{t:'namei + ELF',w:'kernel/exec.c:23 · 36 · 43',g:'f',code:R`begin_op();
+@@if((ip = namei(path)) == 0){ end_op(); return -1; }
+ilock(ip);
+@@if(readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))
+  goto bad;
+@@if(elf.magic != ELF_MAGIC)
+  goto bad;`,b:'<ul><li><code>namei("grep")</code> tìm inode trong thư mục hiện tại (/). Cùng đường như ga D2.</li><li><code>readi(..., user_dst=0, ...)</code>: đích là địa chỉ kernel (biến elf), không qua page table user.</li></ul>',s:'elf.entry = 0x2ac (_main), 2 segment LOAD.'},
+{t:'proc_pagetable',w:'kernel/exec.c:49',g:'t',code:R`@@if((pagetable = proc_pagetable(p)) == 0)
+  goto bad;`,b:'<ul><li>Page table <b>mới</b>, giống hệt ga B3: chỉ có TRAMPOLINE / TRAPFRAME / USYSCALL.</li><li>Page table cũ (bản sao của sh) chưa bị huỷ: nếu exec lỗi giữa chừng thì còn quay về được.</li></ul>',s:'p->pagetable vẫn là bản cũ; biến cục bộ pagetable là bản mới.'},
+{t:'uvmalloc + loadseg',w:'kernel/exec.c:53-70 · vm.c:233 · exec.c:157',g:'tf',code:R`for(i=0, off=elf.phoff; i<elf.phnum; i++, off+=sizeof(ph)){
+  readi(ip, 0, (uint64)&ph, off, sizeof(ph));
+  if(ph.type != ELF_PROG_LOAD) continue;
+@@  sz1 = uvmalloc(pagetable, sz, ph.vaddr + ph.memsz, flags2perm(ph.flags));
+  sz = sz1;
+@@  loadseg(pagetable, ph.vaddr, ip, ph.off, ph.filesz);
+}
+// uvmalloc: mỗi trang
+mem = kalloc(); memset(mem, 0, PGSIZE);
+@@mappages(pagetable, a, PGSIZE, (uint64)mem, PTE_R|PTE_U|xperm);
+// loadseg: pa = walkaddr(pagetable, va + i); readi(ip, 0, pa, ...)`,b:'<ul><li>Segment 1: va 0x0, memsz 0x1000, cờ R E → <code>PTE_X</code>.</li><li>Segment 2: va 0x1000, filesz 0, memsz 0x420, cờ RW → <code>PTE_W</code>. Đây là bss chứa <code>char buf[1024]</code> ở 0x1010; filesz 0 nên chỉ cần trang đã memset 0.</li><li><code>loadseg</code> dùng <code>walkaddr</code> lấy pa rồi <code>readi</code> thẳng vào trang vật lý.</li></ul>',s:'sz = 0x1420. Đã map va 0x0 (V R X U) và 0x1000 (V R W U).'},
+{t:'stack + guard',w:'kernel/exec.c:81-88 · vm.c:345',g:'t',code:R`sz = PGROUNDUP(sz);                       // 0x2000
+@@sz1 = uvmalloc(pagetable, sz, sz + 2*PGSIZE, PTE_W);
+sz = sz1;                                  // 0x4000
+@@uvmclear(pagetable, sz-2*PGSIZE);         // *pte &= ~PTE_U
+sp = sz;
+stackbase = sp - PGSIZE;`,b:'<ul><li>Hai trang: 0x2000 thành <b>guard</b> (bỏ U), 0x3000 là <b>stack</b>.</li><li>Stack tràn xuống 0x2fff sẽ chạm trang không có U → page fault, thay vì âm thầm ghi đè data.</li></ul>',s:'sz = 0x4000, sp = 0x4000.'},
+{t:'đẩy argv',w:'kernel/exec.c:91-115',g:'t',code:R`for(argc = 0; argv[argc]; argc++) {
+  sp -= strlen(argv[argc]) + 1;
+  sp -= sp % 16;
+@@  copyout(pagetable, sp, argv[argc], strlen(argv[argc]) + 1);
+  ustack[argc] = sp;
+}
+ustack[argc] = 0;
+sp -= (argc+1) * sizeof(uint64);
+sp -= sp % 16;
+@@copyout(pagetable, sp, (char *)ustack, (argc+1)*sizeof(uint64));
+@@p->trapframe->a1 = sp;     // argv`,b:'<ul><li>Chuỗi "grep", "hello", "README" được chép lên đỉnh stack, rồi mảng con trỏ <code>argv[]</code>.</li><li><code>copyout</code> ghi qua page table <b>mới</b> (chưa gắn vào p).</li><li><code>a1 = sp</code> trở thành tham số argv của main.</li></ul>',s:'argc = 3; stack trang 0x3000 chứa chuỗi + argv[].'},
+{t:'commit',w:'kernel/exec.c:124-129 · proc.c:241',g:'pt',code:R`oldpagetable = p->pagetable;
+@@p->pagetable = pagetable;
+p->sz = sz;
+@@p->trapframe->epc = elf.entry;   // 0x2ac
+p->trapframe->sp = sp;
+@@proc_freepagetable(oldpagetable, oldsz);
+
+// proc_freepagetable
+uvmunmap(pagetable, TRAMPOLINE, 1, 0);   // không free trang dùng chung
+uvmunmap(pagetable, TRAPFRAME, 1, 0);
+uvmfree(pagetable, sz);                  // free trang user + trang PT`,b:'<ul><li>Điểm không quay lại: từ đây exec không thể thất bại.</li><li>Ảnh bộ nhớ sh (5 trang + trang PT) được trả về kalloc. TRAMPOLINE và TRAPFRAME chỉ gỡ ánh xạ, không free: trampoline dùng chung, trapframe vẫn của p.</li><li>p->name = "grep" (exec.c:121).</li></ul>',s:'Page table như bảng "Page table của grep sau exec" bên dưới.'},
+{t:'_main',w:'exec.c:134 → userret → user/ulib.c:15',g:'p',code:R`@@return argc;   // syscall(): a0 = 3 → "syscall exec -> 3"
+
+// user/ulib.c
+void _main(){
+  extern int main();
+@@  main();       // main(argc = a0 = 3, argv = a1)
+  exit(0);
+}`,b:'<ul><li>usertrapret dùng page table mới; sret tới epc = 0x2ac = <code>_main</code>.</li><li>a0 = 3, a1 = sp là đúng hai đối số của <code>main(argc, argv)</code> trong grep.c:38.</li></ul>',s:'Tiến trình pid 3 giờ là grep. Cùng struct proc, cùng pid, cùng fd 0 1 2, khác hoàn toàn bộ nhớ.'}
+]},
+{k:'D',id:'open',name:'open README',c:'#0f8a5f',sub:'grep mở file: từ chuỗi tên → inode → struct file → số fd.',st:[
+{t:'sys_open',w:'user/grep.c:55 → kernel/sysfile.c:305',g:'ft',code:R`// grep.c
+@@if((fd = open(argv[i], O_RDONLY)) < 0) ...
+
+// sys_open
+argint(1, &omode);
+@@if((n = argstr(0, path, MAXPATH)) < 0)    // copyinstr
+  return -1;
+begin_op();`,b:'<ul><li><code>"README"</code> nằm trên stack user (va 0x3xxx). Lại phải <code>copyinstr</code> qua page table grep.</li></ul>',s:'path = "README", omode = O_RDONLY (0).'},
+{t:'namei',w:'kernel/fs.c:687 · 652 · 552 · 247',g:'f',code:R`// namex
+@@ip = idup(myproc()->cwd);              // "README" không bắt đầu bằng '/'
+while((path = skipelem(path, name)) != 0){
+  ilock(ip);
+@@  next = dirlookup(ip, name, 0);        // quét entry của thư mục
+  iunlockput(ip);
+  ip = next;
+}
+return ip;   // dirlookup → iget(dev, inum): inode trong itable, ref++`,b:'<ul><li>Bắt đầu từ cwd (/) mà con thừa hưởng từ sh qua <code>idup</code>.</li><li><code>dirlookup</code> đọc các <code>struct dirent</code> của thư mục, so tên, ra inum.</li><li><code>iget</code> chỉ lấy ô trong bảng inode bộ nhớ, chưa đọc đĩa.</li></ul>',s:'ip = inode README (ref++), chưa khoá, chưa nạp dữ liệu.'},
+{t:'ilock',w:'kernel/fs.c:293 · bio.c:93',g:'f',code:R`acquiresleep(&ip->lock);
+if(ip->valid == 0){
+@@  bp = bread(ip->dev, IBLOCK(ip->inum, sb));
+  dip = (struct dinode*)bp->data + ip->inum%IPB;
+@@  ip->type = dip->type;  ...  ip->size = dip->size;
+  memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
+  brelse(bp);
+  ip->valid = 1;
+}`,b:'<ul><li>Lần đầu khoá: đọc dinode từ đĩa qua buffer cache.</li><li><code>addrs[]</code> là danh sách block dữ liệu, bmap sẽ dùng ở chặng E.</li></ul>',s:'README: type T_FILE, size 2305.'},
+{t:'filealloc',w:'kernel/file.c:31',g:'f',code:R`acquire(&ftable.lock);
+for(f = ftable.file; f < ftable.file + NFILE; f++){
+@@  if(f->ref == 0){
+@@    f->ref = 1;
+    release(&ftable.lock);
+    return f;
+  }
+}`,b:'<ul><li><code>ftable</code> là bảng <b>toàn hệ thống</b> (NFILE = 100). Mỗi lần open tạo một struct file mới, có offset riêng.</li></ul>',s:'f: ref = 1.'},
+{t:'fdalloc → 3',w:'kernel/sysfile.c:40 · 352-370',g:'pf',code:R`for(fd = 0; fd < NOFILE; fd++){
+@@  if(p->ofile[fd] == 0){
+    p->ofile[fd] = f;
+    return fd;
+  }
+}
+// sys_open
+f->type = FD_INODE;  f->off = 0;
+f->ip = ip;
+f->readable = !(omode & O_WRONLY);
+iunlock(ip);  end_op();
+@@return fd;`,b:'<ul><li>Bảng <code>ofile[NOFILE]</code> <b>riêng của tiến trình</b>. Lấy ô trống nhỏ nhất.</li><li>0, 1, 2 đã có (console, thừa hưởng từ init → sh → con), nên ra <b>3</b>.</li></ul>',s:`<pre>ofile[3] → struct file {FD_INODE, off 0, ref 1}
+              → inode README {size 2305}</pre>trace: <code>syscall open -> 3</code>`}
+]},
+{k:'E',id:'read',name:'read + write',c:'#c0262d',sub:'Dữ liệu đi từ đĩa → buffer cache → trang vật lý của biến buf trong grep, nhờ kernel tự dò page table.',st:[
+{t:'sys_read',w:'user/grep.c:18 → sysfile.c:69 · 22',g:'pf',code:R`// grep.c
+@@while((n = read(fd, buf+m, sizeof(buf)-m-1)) > 0){ ... }
+
+// sys_read
+argaddr(1, &p);   argint(2, &n);
+@@if(argfd(0, 0, &f) < 0) return -1;   // f = ofile[3]
+@@return fileread(f, p, n);`,b:'<ul><li><code>argaddr</code> chỉ lấy số 0x1010; chưa chạm bộ nhớ user.</li><li><code>argfd</code> kiểm tra fd hợp lệ rồi lấy <code>ofile[3]</code>.</li></ul>',s:'p = 0x1010 (va của buf), n = 1023.'},
+{t:'fileread',w:'kernel/file.c:108',g:'f',code:R`} else if(f->type == FD_INODE){
+  ilock(f->ip);
+@@  if((r = readi(f->ip, 1, addr, f->off, n)) > 0)
+@@    f->off += r;
+  iunlock(f->ip);
+}`,b:'<ul><li><code>user_dst = 1</code>: báo cho readi rằng addr là địa chỉ user.</li><li>Offset nằm trong <b>struct file</b>, không nằm trong inode hay ofile.</li></ul>',s:'f->off: 0 → 1023 → 1984 → 2305.'},
+{t:'readi + bmap',w:'kernel/fs.c:472 · 383 · bio.c:93',g:'f',code:R`if(off + n > ip->size) n = ip->size - off;
+for(tot=0; tot<n; tot+=m, off+=m, dst+=m){
+@@  uint addr = bmap(ip, off/BSIZE);     // block thứ k của file → số block đĩa
+@@  bp = bread(ip->dev, addr);           // buffer cache, miss → virtio_disk_rw
+  m = min(n - tot, BSIZE - off%BSIZE);
+@@  either_copyout(user_dst, dst, bp->data + (off % BSIZE), m);
+  brelse(bp);
+}`,b:'<ul><li>BSIZE = 1024: mỗi vòng chép tối đa phần còn lại của một block.</li><li>Tới cuối file, <code>n</code> bị cắt còn <code>size - off</code>; khi off = size thì trả về 0 = EOF.</li></ul>',s:'Lần 1: off 0..1022 nằm gọn trong block 0 của file (1024 byte), một vòng là xong.'},
+{t:'copyout',w:'proc.c:671 → kernel/vm.c:359 · 372 · 376',g:'t',code:R`va0 = PGROUNDDOWN(dstva);              // 0x1000
+@@pte = walk(pagetable, va0, 0);        // L2[0] → L1[0] → L0[1]
+if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
+   (*pte & PTE_W) == 0)
+  return -1;
+@@pa0 = PTE2PA(*pte);
+n = PGSIZE - (dstva - va0);
+@@memmove((void *)(pa0 + (dstva - va0)), src, n);`,b:'<ul><li>Kernel ghi <b>trực tiếp vào pa</b>: kernel map toàn bộ RAM 1-1 (va = pa) nên dùng được pa như con trỏ.</li><li>Kiểm tra <code>PTE_U</code> và <code>PTE_W</code>: user không thể lừa kernel ghi vào trang kernel hay trang chỉ đọc.</li></ul>',s:`<pre>dstva 0x1010 → va0 0x1000 → L0[1]
+pte 0x21fcd817  cờ 0x17 = V R W U
+pa  0x87f36000 → ghi vào 0x87f36010</pre>`},
+{t:'4 lần read',w:'user/grep.c:18-34',g:'f',code:R`m = 0;
+while((n = read(fd, buf+m, sizeof(buf)-m-1)) > 0){
+  m += n;
+  buf[m] = '\0';
+  p = buf;
+@@  while((q = strchr(p, '\n')) != 0){
+    *q = 0;
+@@    if(match(pattern, p)) { *q = '\n'; write(1, p, q+1 - p); }
+    p = q+1;
+  }
+@@  if(m > 0){ m -= p - buf; memmove(buf, p, m); }   // giữ dòng dở
+}`,b:'<ul><li>Lần 2 xin <code>1023 - m</code> với m = 62 byte dòng dở dang từ lần 1, nên chỉ 961.</li><li><code>match</code>, <code>strchr</code> chạy hoàn toàn ở user, không syscall.</li></ul>',s:`<pre>read → 1023   off 1023
+read → 961    off 1984
+read → 321    off 2305 = size
+read → 0      EOF, thoát while</pre>`},
+{t:'write (nếu khớp)',w:'grep.c:26 → sysfile.c:83 → file.c:136 → console.c:59',g:'ft',code:R`// filewrite: FD_DEVICE
+@@ret = devsw[f->major].write(1, addr, n);
+
+// consolewrite
+for(i = 0; i < n; i++){
+  char c;
+@@  if(either_copyin(&c, user_src, src+i, 1) == -1)   // copyin: walk
+    break;
+@@  uartputc(c);
+}`,b:'<ul><li>Với "hello" không dòng nào khớp, nên grep không gọi write.</li><li>Thử <code>grep Unix README</code>: một dòng 71 byte được in, rồi trace in <code>syscall write -> 71</code> (in sau, vì trace chạy khi syscall đã return).</li></ul>',s:'ofile[1] = console FD_DEVICE (thừa hưởng từ sh).'}
+]},
+{k:'F',id:'ket-thuc',name:'close, exit, wait',c:'#6b3fd1',sub:'grep dọn file, thành ZOMBIE; sh thức dậy, thu dọn struct proc và bộ nhớ, in $ tiếp theo.',st:[
+{t:'close(3)',w:'grep.c:60 → sysfile.c:98 → file.c:61',g:'f',code:R`// sys_close
+@@myproc()->ofile[fd] = 0;
+fileclose(f);
+
+// fileclose
+@@if(--f->ref > 0){ release(&ftable.lock); return; }
+ff = *f;  f->ref = 0;  f->type = FD_NONE;
+begin_op();
+@@iput(ff.ip);       // inode README ref--
+end_op();`,b:'<ul><li>ref của struct file README về 0 nên nó được trả lại ftable và inode bị <code>iput</code>.</li></ul>',s:'ofile[3] = 0. trace: <code>syscall close -> 0</code>.'},
+{t:'exit',w:'ulib.c:18 → sysproc.c:13 → proc.c:383',g:'pf',code:R`for(int fd = 0; fd < NOFILE; fd++){
+  if(p->ofile[fd]){
+@@    fileclose(p->ofile[fd]);    // console: ref-- nhưng sh còn giữ
+    p->ofile[fd] = 0;
+  }
+}
+begin_op(); iput(p->cwd); end_op();
+acquire(&wait_lock);
+reparent(p);
+@@wakeup(p->parent);              // đánh thức sh
+acquire(&p->lock);
+p->xstate = status;
+@@p->state = ZOMBIE;
+release(&wait_lock);
+@@sched();                         // không bao giờ quay lại`,b:'<ul><li>main return → <code>_main</code> gọi <code>exit(0)</code>.</li><li>Không có dòng trace cho exit: hàm không bao giờ return nên <code>syscall()</code> không tới được dòng printf.</li><li>Bộ nhớ và page table <b>chưa</b> được free: tiến trình vẫn đang đứng trên kstack của chính nó.</li></ul>',s:'grep: ZOMBIE, xstate 0. sh: RUNNABLE.'},
+{t:'wait',w:'proc.c:427',g:'p',code:R`for(pp = proc; pp < &proc[NPROC]; pp++){
+  if(pp->parent == p){
+    acquire(&pp->lock);
+@@    if(pp->state == ZOMBIE){
+      pid = pp->pid;
+      if(addr != 0 && copyout(...)) ...   // wait(0): addr = 0, bỏ qua
+@@      freeproc(pp);
+      release(&pp->lock);
+      release(&wait_lock);
+@@      return pid;
+    }
+  }
+}`,b:'<ul><li>sh thức dậy ở <code>sleep(p, &wait_lock)</code>, quét lại bảng proc, thấy con ZOMBIE.</li><li>Cha dọn cho con, vì con không thể tự free kstack và page table mà nó đang dùng.</li></ul>',s:'wait trả về 3.'},
+{t:'freeproc',w:'proc.c:169 · 241 · vm.c:178 · 299',g:'pt',code:R`@@kfree((void*)p->trapframe);
+kfree((void*)p->usyscall);
+@@proc_freepagetable(p->pagetable, p->sz);
+//   uvmunmap TRAMPOLINE / TRAPFRAME / USYSCALL (do_free = 0)
+//   uvmfree → uvmunmap(0, sz, do_free = 1) → kfree 4 trang user
+//          → freewalk: kfree các trang PT
+p->pagetable = 0; p->sz = 0; p->pid = 0;
+p->name[0] = 0; p->tracemask = 0;
+@@p->state = UNUSED;`,b:'<ul><li>Mọi trang mà fork + exec đã cấp cho pid 3 đều về lại kalloc. (Lab 1/2 <code>freemem</code> đo được điều này: trước và sau lệnh bằng nhau.)</li><li>Ô proc trở thành UNUSED, lệnh tiếp theo có thể dùng lại với pid 4.</li></ul>',s:'sh về user qua userret, vòng lặp sh.c:160 in "$ " và lại ngủ trong consoleread: quay về ga A1.'}
+]},
+{k:'G',id:'pgaccess',name:'Lab 2: pgaccess',c:'#0e7c86',sub:'Ngoài luồng grep: pgtbltest hỏi kernel "trang nào đã bị đụng tới?". Phần cứng bật bit A, kernel đọc rồi xoá.',st:[
+{t:'pgaccess_test',w:'user/pgtbltest.c:57',g:'pt',code:R`buf = malloc(32 * PGSIZE);
+@@if (pgaccess(buf, 32, &abits) < 0)    // lần 1: chỉ để xoá sạch bit A
+  err("pgaccess failed");
+@@buf[PGSIZE * 1] += 1;
+@@buf[PGSIZE * 2] += 1;
+@@buf[PGSIZE * 30] += 1;
+@@if (pgaccess(buf, 32, &abits) < 0)    // lần 2
+  err("pgaccess failed");
+if (abits != ((1 << 1) | (1 << 2) | (1 << 30)))
+  err("incorrect access bits set");`,b:'<ul><li>Chữ ký: <code>int pgaccess(void *base, int len, void *mask)</code>. Bit <code>i</code> của mask ứng với trang <code>base + i*PGSIZE</code> (bit thấp nhất = trang đầu).</li><li>Lần gọi đầu bỏ kết quả: malloc (sbrk) có thể đã chạm vài trang.</li><li>Đường vào kernel giống mọi syscall: <code>li a7, SYS_pgaccess</code> (30), ecall, uservec, usertrap, syscall.</li></ul>',s:'Chạy thật: <code>pgaccess_test: OK</code>, abits = 0x40000006.'},
+{t:'PTE_A',w:'kernel/riscv.h:346',g:'t',code:R`#define PTE_V (1L << 0) // valid
+#define PTE_R (1L << 1)
+#define PTE_W (1L << 2)
+#define PTE_X (1L << 3)
+#define PTE_U (1L << 4) // user can access
+@@#define PTE_A (1L << 6) // accessed
+
+// 63 ......... 10 | 9 8 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0
+//      PPN        | RSW | D | A | G | U | X | W | R | V`,b:'<ul><li>Bit A do <b>phần cứng</b> bật: khi bộ dò page table của MMU xử lý một TLB miss cho trang đó (load, store hay lấy lệnh).</li><li>Kernel không bao giờ bật A. Nó chỉ đọc và xoá trong <code>sys_pgaccess</code>.</li><li><code>buf[PGSIZE*1] += 1</code> là một load + store vào trang 1, nên A của PTE trang 1 được bật.</li></ul>',s:'Sau 3 lệnh += 1: A = 1 ở PTE các trang 1, 2, 30.'},
+{t:'đối số + kiểm tra',w:'kernel/sysproc.c:80 · 87 · 94',g:'pt',code:R`argaddr(0, &va);
+argint(1, &npages);
+argaddr(2, &mask_va);
+@@if(npages < 0 || npages > PGACCESS_MAX_PAGES)   // 64
+  return -1;
+uint64 base = PGROUNDDOWN(va);
+uint64 sz_aligned = PGROUNDUP(p->sz);
+@@int in_usermem = (npages == 0)
+  ? (va <= sz_aligned)
+  : (base < sz_aligned && (uint64)npages <= (sz_aligned - base) / PGSIZE);
+@@int in_usyscall = (base == USYSCALL && npages <= 1);
+if(!in_usermem && !in_usyscall)
+  return -1;`,b:'<ul><li>Giới hạn 64 trang vì mask lớn nhất là một <code>uint64</code>.</li><li>Vùng hỏi phải nằm gọn trong <code>[0, sz)</code>, hoặc đúng 1 trang USYSCALL. Hỏi TRAPFRAME, TRAMPOLINE, KERNBASE hay MAXVA đều trả về -1 (pgaccess_extended_test thử đủ các trường hợp này).</li></ul>',s:'base = buf (đã căn trang), npages = 32.'},
+{t:'walk gom bit',w:'kernel/sysproc.c:103 · vm.c:86',g:'t',code:R`uint64 abits = 0;
+for(int i = 0; i < npages; i++){
+@@  pte_t *pte = walk(p->pagetable, base + (uint64)i * PGSIZE, 0);
+@@  if(pte != 0 && (*pte & PTE_V) != 0 && (*pte & PTE_U) != 0 && (*pte & PTE_A) != 0){
+    ptes[i] = pte;              // nhớ để xoá sau
+@@    abits |= (1UL << i);
+  }
+}`,b:'<ul><li>Đúng hàm <code>walk</code> của copyout (ga E4) và uvmcopy (ga B6), với <code>alloc = 0</code>: chỉ tìm, không tạo bảng.</li><li>Bắt buộc có <code>PTE_U</code>, nên guard page (không có U) luôn cho bit 0.</li></ul>',s:'abits = (1<<1)|(1<<2)|(1<<30) = 0x40000006.'},
+{t:'copyout mask',w:'kernel/sysproc.c:112',g:'t',code:R`@@if(npages <= 32){
+  uint abits32 = (uint)abits;
+@@  if(copyout(p->pagetable, mask_va, (char *)&abits32, sizeof(abits32)) < 0)
+    return -1;                 // bit A vẫn còn nguyên
+} else {
+  if(copyout(p->pagetable, mask_va, (char *)&abits, sizeof(abits)) < 0)
+    return -1;
+}`,b:'<ul><li>Tối đa 32 trang thì ghi 4 byte, vì test dùng <code>unsigned int abits</code>; ghi 8 byte sẽ đè lên biến kế bên trên stack user.</li><li><b>Chép ra trước, xoá sau</b>: nếu mask_va sai, hàm return -1 mà chưa xoá A, lần gọi sau vẫn thấy đủ.</li><li>Kernel ghi qua pa bằng page table kernel, nên <b>không</b> làm bật A của trang chứa mask.</li></ul>',s:'abits của user = 0x40000006.'},
+{t:'xoá A + sfence',w:'kernel/sysproc.c:121 · 126',g:'t',code:R`@@if(abits != 0){
+  for(int i = 0; i < npages; i++){
+    if(abits & (1UL << i))
+@@      *ptes[i] &= ~PTE_A;
+  }
+@@  sfence_vma();
+}
+return 0;`,b:'<ul><li>Xoá A để lần hỏi sau chỉ thấy truy cập <i>mới</i>.</li><li><code>sfence_vma</code> xoá TLB. Nếu TLB còn giữ bản cũ của PTE thì không có TLB miss, MMU không ghi lại A, lần hỏi sau báo sai là "không truy cập".</li><li>Sửa cờ trong PTE giống <code>uvmclear</code> xoá PTE_U cho guard page (ga C5).</li></ul>',s:'PTE trang 1, 2, 30: A = 0. pgaccess trả về 0.'}
+]}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TG={p:'proc',f:'file',t:'pt'};
+let si=0,ti=0,lens='';
+const tabs=$('tabs'),line=$('line');
+tabs.innerHTML=S.map((s,i)=>`<button role="tab" id="tab-${s.id}" style="--c:${s.c}" aria-selected="false" data-i="${i}"><i>${s.k}</i>${s.name}</button>`).join('');
+function renderLine(){
+  const s=S[si];
+  document.documentElement.style.setProperty('--rc',s.c);
+  $('sub').textContent=s.sub;
+  line.innerHTML=s.st.map((x,i)=>`<button class="st${lens&&!x.g.includes(lens)?' dim':''}" data-i="${i}"><b></b>${s.k}${i+1}. ${esc(x.t)}<span class="tg">${[...x.g].map(g=>`<u>${TG[g]}</u>`).join('')}</span></button>`).join('');
+  [...tabs.children].forEach((b,i)=>b.setAttribute('aria-selected',i===si));
+}
+function show(){
+  const s=S[si],x=s.st[ti];
+  [...line.children].forEach((b,i)=>{if(i===ti)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});
+  $('where').textContent=x.w;
+  $('code').innerHTML=x.code.split('\n').map(l=>l.startsWith('@@')?`<span class="k">${esc(l.slice(2))}</span>`:esc(l)).join('\n');
+  $('ttl').textContent=`${s.k}${ti+1}. ${x.t}`;
+  $('body').innerHTML=x.b+`<div class="state"><b>Trạng thái:</b> ${x.s}</div>`;
+  $('cnt').textContent=`Ga ${ti+1}/${s.st.length} · chặng ${s.k}`;
+  $('prev').disabled=si===0&&ti===0;
+  $('next').disabled=si===S.length-1&&ti===s.st.length-1;
+  line.children[ti]?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+}
+const isStage=()=>!location.hash||location.hash==='#'||S.some(s=>'#'+s.id===location.hash);
+function go(a,b){const ch=a!==si;si=a;ti=b;if(ch){renderLine();if(isStage()&&location.hash!=='#'+S[si].id)history.replaceState(null,'','#'+S[si].id)}show()}
+function step(d){
+  let a=si,b=ti+d;
+  if(b<0){if(a===0)return;a--;b=S[a].st.length-1}
+  else if(b>=S[a].st.length){if(a===S.length-1)return;a++;b=0}
+  go(a,b);
+}
+tabs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i,0)});
+line.addEventListener('click',e=>{const b=e.target.closest('.st');if(b){ti=+b.dataset.i;show()}});
+$('prev').addEventListener('click',()=>step(-1));
+$('next').addEventListener('click',()=>step(1));
+document.querySelectorAll('.lens button').forEach(b=>b.addEventListener('click',()=>{
+  lens=b.dataset.lens;
+  document.querySelectorAll('.lens button').forEach(o=>o.setAttribute('aria-pressed',o===b));
+  renderLine();show();
+}));
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea')||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowRight'){step(1);e.preventDefault()}
+  if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}
+});
+function fromHash(){const i=S.findIndex(s=>'#'+s.id===location.hash);if(i<0&&si>=0)return;si=-1;go(i<0?0:i,0)}
+addEventListener('hashchange',fromHash);
+fromHash();
+}
+</script>
+</body>
+</html>
